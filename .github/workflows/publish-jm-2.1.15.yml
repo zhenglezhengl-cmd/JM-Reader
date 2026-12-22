@@ -9,8 +9,8 @@ permissions:
 
 jobs:
   publish:
-    # Only the push immediately following the verified package commit can publish this release.
-    if: github.repository == 'zhenglezhengl-cmd/JM-Reader' && github.event.before == 'c045fe82a7c24a48071607c8165724af1382e678'
+    # This step runs once, only for the specified predecessor on main.
+    if: github.repository == 'zhenglezhengl-cmd/JM-Reader' && github.event.before == 'a285d512f40b506b506920a9d105972f2ea4d261'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -30,31 +30,85 @@ jobs:
           ac515b548d215bce07f9563944bab6a15a122fef3f748b0b8c015633b4252db6  SHA256SUMS.txt
           53e5d19ca30e19ba2638904ab627927812e4b33ae2f4ec4a4ecccb14d1603874  UPSTREAM-LICENSE.txt
           CHECKS
-      - name: Publish the verified APK and attribution
+      - name: Finalize the matching 2.1.15 draft
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          count=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '[.[] | select(.tag_name == "v2.1.15" or ((.name // "") | contains("2.1.15")))] | length')
-          if [[ "$count" != "0" ]]; then
-            echo "An existing release or draft was found. Leaving it unchanged."
-            exit 0
-          fi
-          cat > notes.md <<'NOTES'
-          首页点书签即可打开漫画和小说收藏。下载附件中的 **JM-Reader-2.1.15.apk** 安装，可与原包共存。
-
-          ## 本版优化
-          - 重新调整首页、分类、搜索与底栏排版，适配深色模式、小屏和平板。
-          - 新增列表与网格切换、布局记忆、按账号在本机置顶。
-          - 按标题、作者、分类和编号搜索已加载作品，按未读、读过和置顶筛选。
-          - 支持文件夹名称搜索、直接新建、全选结果和批量移动。修复切换文件夹与排序时沿用旧页码的问题。
-
-          需要重新登录，旧版的本地记录和设置不会自动迁移。已进行离线界面测试和签名检查，尚未验证安卓真机登录与在线同步。
-
-          ## 来源与署名
-          JM 阅藏为 [zhenglezhengl-cmd](https://github.com/zhenglezhengl-cmd) 发布的非官方界面改版。基于 [Tom6814 及贡献者的 JMComic3-APK-NO-Ads v2.1.15](https://github.com/Tom6814/JMComic3-APK-NO-Ads/releases/tag/v2.1.15) 中的 v2.1.15-NoGamesMovies.apk。去广告和板块精简来自上游。上游 MIT 许可证署名 Copyright (c) 2026 Silver whale，原文见 UPSTREAM-LICENSE.txt。原应用 JMComic3 和第三方素材权利归各自权利人所有。
-          NOTES
-          gh release create v2.1.15 "$APK" SHA256SUMS.txt UPSTREAM-LICENSE.txt \
-            --repo "$GITHUB_REPOSITORY" --target "$BUILD" \
-            --title "JM 阅藏 2.1.15｜界面与收藏夹优化" --notes-file notes.md
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, re, subprocess, urllib.request
+          repo = 'zhenglezhengl-cmd/JM-Reader'
+          assert os.environ['GITHUB_REPOSITORY'] == repo
+          api = 'repos/' + repo
+          def gh(path, patch=None, binary=False):
+              args = ['gh','api',api + path]
+              if patch is not None:
+                  args.extend(['--method','PATCH','--input','-'])
+              if binary:
+                  args.extend(['-H','Accept: application/octet-stream'])
+              proc = subprocess.run(args, input=json.dumps(patch).encode() if patch is not None else None, capture_output=True)
+              if proc.returncode:
+                  raise RuntimeError('GitHub API request failed: ' + path + ' status ' + str(proc.returncode))
+              return proc.stdout if binary else json.loads(proc.stdout)
+          def digest(f):
+              return hashlib.sha256(pathlib.Path(f).read_bytes()).hexdigest()
+          def same(asset, file):
+              if asset.get('state') != 'uploaded' or asset['size'] != pathlib.Path(file).stat().st_size:
+                  return False
+              if asset.get('digest'):
+                  return asset['digest'] == 'sha256:' + digest(file)
+              return hashlib.sha256(gh('/releases/assets/'+str(asset['id']),binary=True)).hexdigest() == digest(file)
+          def upload(rid, file):
+              assert file in ['SHA256SUMS.txt','UPSTREAM-LICENSE.txt']
+              url = 'https://uploads.github.com/repos/'+repo+'/releases/'+str(rid)+'/assets?name='+file
+              headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Content-Type':'text/plain','Accept':'application/vnd.github+json'}
+              req=urllib.request.Request(url,data=pathlib.Path(file).read_bytes(),headers=headers,method='POST')
+              with urllib.request.urlopen(req,timeout=30) as res:
+                  assert res.status == 201
+                  assert same(json.load(res),file)
+          items=[r for r in gh('/releases') if r['tag_name']=='v2.1.15' or '2.1.15' in (r.get('name') or '')]
+          assert len(items)==1, 'No unique 2.1.15 draft'
+          r=items[0]
+          if not r['draft']:
+              print('Version already published, no changes.')
+              raise SystemExit
+          rid=r['id']
+          route='/releases/'+str(rid)
+          assert r['author']['login']=='zhenglezhengl-cmd', 'Unexpected draft author'
+          assert not r.get('prerelease'), 'The existing draft was marked as a pre-release'
+          assert r['tag_name'] in ('v2.1.15','2.1.15','') or r['tag_name'].startswith('untagged-'), 'Unexpected tag in draft'
+          assert r['target_commitish'] in ('main',os.environ['BUILD'],'b403aa8c557120ce8ceb3ddd1ed34a5bd99946cd'), 'Unexpected branch'
+          assert 'JM' in (r.get('name') or '').upper() or '阅藏' in (r.get('name') or ''), 'Unexpected title'
+          files=gh(route+'/assets')
+          apks=[a for a in files if a['name'].lower().endswith('.apk')]
+          assert len(apks)==1, 'Expected one APK in draft'
+          apk=apks[0]
+          assert same(apk, os.environ['APK']), 'Draft APK does not match verified build'
+          print('Verified APK digest and owner for the existing draft.')
+          extras=['SHA256SUMS.txt','UPSTREAM-LICENSE.txt']
+          assert all(a['name'] in extras or a['id']==apk['id'] for a in files), 'Other attachments present'
+          for f in extras:
+              present=[a for a in files if a['name']==f]
+              if present:
+                  assert same(present[0],f), 'Different metadata already attached'
+          if apk['name']!=os.environ['APK']:
+              gh('/releases/assets/'+str(apk['id']),{'name':os.environ['APK']})
+          for f in extras:
+              if not any(a['name']==f for a in files):
+                  upload(rid,f)
+          current=gh(route)
+          for field in ['name','body','target_commitish','tag_name','draft','prerelease']:
+              assert current[field] == r[field], 'The release changed during processing'
+          files=gh(route+'/assets')
+          assert len(files)==3 and all(f['name'] in extras+[os.environ['APK']] and same(f,f['name']) for f in files)
+          print('All three assets verified.')
+          notes=(r.get('body') or '').rstrip()
+          if '收藏' not in notes or '界面' not in notes and 'UI' not in notes:
+              notes+='\n\n本版优化了首页和收藏界面，支持在已加载的作品中搜索、按阅读状态筛选、置顶、切换列表与网格、搜索文件夹及批量移动。'
+          if 'Silver whale' not in notes or 'Tom6814' not in notes:
+              notes+='\n\n基于 [Tom6814 及贡献者的 JMComic3-APK-NO-Ads v2.1.15](https://github.com/Tom6814/JMComic3-APK-NO-Ads/releases/tag/v2.1.15) 中的 NoGamesMovies 版。上游 MIT 许可证署名 Copyright (c) 2026 Silver whale。'
+          notes+='\n\n[界面预览与安装说明](https://github.com/zhenglezhengl-cmd/JM-Reader#readme) · 附件含上游许可证及 APK 的 SHA-256 校验文件。'
+          result=gh(route,{'tag_name':'v2.1.15','target_commitish':os.environ['BUILD'],'body':notes,'draft':False})
+          assert not result['draft'] and result['tag_name']=='v2.1.15'
+          print('Released verified build v2.1.15.')
+          PY
