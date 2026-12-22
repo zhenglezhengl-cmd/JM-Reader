@@ -1,0 +1,60 @@
+name: Publish JM Reader 2.1.15
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-jm-2.1.15.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    # Only the push immediately following the verified package commit can publish this release.
+    if: github.repository == 'zhenglezhengl-cmd/JM-Reader' && github.event.before == 'c045fe82a7c24a48071607c8165724af1382e678'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      BUILD: 'c045fe82a7c24a48071607c8165724af1382e678'
+      APK: JM-Reader-2.1.15.apk
+    steps:
+      - name: Verify the three public release files
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$BUILD"
+          curl -fsSL --retry 3 "$base/v2.1.15/$APK" -o "$APK"
+          curl -fsSL --retry 3 "$base/v2.1.15/SHA256SUMS.txt" -o SHA256SUMS.txt
+          curl -fsSL --retry 3 "$base/UPSTREAM-LICENSE.txt" -o UPSTREAM-LICENSE.txt
+          sha256sum -c <<'CHECKS'
+          5327c8a2b6fa2c2ac0d9af9c194a4a3cec7e85f73fc0ec6388b83c6fc35ce789  JM-Reader-2.1.15.apk
+          ac515b548d215bce07f9563944bab6a15a122fef3f748b0b8c015633b4252db6  SHA256SUMS.txt
+          53e5d19ca30e19ba2638904ab627927812e4b33ae2f4ec4a4ecccb14d1603874  UPSTREAM-LICENSE.txt
+          CHECKS
+      - name: Publish the verified APK and attribution
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          count=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '[.[] | select(.tag_name == "v2.1.15" or ((.name // "") | contains("2.1.15")))] | length')
+          if [[ "$count" != "0" ]]; then
+            echo "An existing release or draft was found. Leaving it unchanged."
+            exit 0
+          fi
+          cat > notes.md <<'NOTES'
+          首页点书签即可打开漫画和小说收藏。下载附件中的 **JM-Reader-2.1.15.apk** 安装，可与原包共存。
+
+          ## 本版优化
+          - 重新调整首页、分类、搜索与底栏排版，适配深色模式、小屏和平板。
+          - 新增列表与网格切换、布局记忆、按账号在本机置顶。
+          - 按标题、作者、分类和编号搜索已加载作品，按未读、读过和置顶筛选。
+          - 支持文件夹名称搜索、直接新建、全选结果和批量移动。修复切换文件夹与排序时沿用旧页码的问题。
+
+          需要重新登录，旧版的本地记录和设置不会自动迁移。已进行离线界面测试和签名检查，尚未验证安卓真机登录与在线同步。
+
+          ## 来源与署名
+          JM 阅藏为 [zhenglezhengl-cmd](https://github.com/zhenglezhengl-cmd) 发布的非官方界面改版。基于 [Tom6814 及贡献者的 JMComic3-APK-NO-Ads v2.1.15](https://github.com/Tom6814/JMComic3-APK-NO-Ads/releases/tag/v2.1.15) 中的 v2.1.15-NoGamesMovies.apk。去广告和板块精简来自上游。上游 MIT 许可证署名 Copyright (c) 2026 Silver whale，原文见 UPSTREAM-LICENSE.txt。原应用 JMComic3 和第三方素材权利归各自权利人所有。
+          NOTES
+          gh release create v2.1.15 "$APK" SHA256SUMS.txt UPSTREAM-LICENSE.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$BUILD" \
+            --title "JM 阅藏 2.1.15｜界面与收藏夹优化" --notes-file notes.md
