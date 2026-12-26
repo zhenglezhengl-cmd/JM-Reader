@@ -6,3 +6,5 @@
 2. 发布前核对 APK、备用 ZIP、维护补丁、校验文件与上游许可证。可用未公开的草稿核对附件，首次对外发布时即设为正式版。
 3. 发布流程使用 `draft=false`、`prerelease=false` 和 `make_latest=true`。保留历史版本，避免移动已有标签或替换已发布的安装包。
 4. 读取版本和 Latest 两个接口，确认它们对应同一条正式发布记录。核对公开附件与校验值后再分享下载地址。
+5. 从 2.1.18 开始，确认 Latest 后，用该条发布记录同步 `main` 分支的 `update/stable.json`，供应用在 API 受限时读取。仅保留 `draft`、`prerelease`、`tag_name` 和正式 APK 的 `assets` 数组。附件字段为 `name`、`state`、`size`、`browser_download_url`。校验版本、上传状态、大小及本仓库的下载链接，回读清单并与 Latest 比对。可参考 [2.1.18 发布流程](workflows/publish-jmcomic-2.1.18.yml)。
+6. 模拟主接口返回 403 和超时，验证应用能识别备用清单中的正式版。若清单写入失败，先核对最新正式版与主分支状态，再单独补写清单，避免重复发布。
