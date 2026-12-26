@@ -1,0 +1,27 @@
+name: Test JMComic offline reader
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/test-jmcomic-2.1.19.yml', 'v2.1.19/tests/browser.cjs', 'v2.1.19/JMComic-2.1.19.apk']
+permissions:
+  contents: read
+jobs:
+  chromium:
+    if: github.repository == 'zhenglezhengl-cmd/JM-Reader'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Test packaged reader against a synthetic image service
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="https://raw.githubusercontent.com/zhenglezhengl-cmd/JM-Reader/$GITHUB_SHA/v2.1.19"
+          curl --retry 4 --retry-all-errors -fsSL "$root/JMComic-2.1.19.apk" -o reader.apk
+          curl --retry 4 --retry-all-errors -fsSL "$root/tests/browser.cjs" -o browser.cjs
+          sha256sum -c <<'CHECKS'
+          877c832b3fd8245298b676a9038cef1154a270a7ec062e60eb46e26c516e3473  reader.apk
+          4b6764c44706e5008549ecf2251ef38e28aa5e01e60ed646126f1a9341440e27  browser.cjs
+          CHECKS
+          unzip -q reader.apk 'assets/public/*.js' 'assets/public/*.css'
+          npm install --no-audit --no-fund --ignore-scripts --no-save playwright-core@1.54.2
+          CHROME="$(command -v google-chrome)" node browser.cjs assets/public
