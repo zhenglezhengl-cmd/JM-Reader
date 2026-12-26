@@ -7,16 +7,22 @@
 <p align="center">Follow favorite authors and hide titles without losing your bookmarks.<br>An unofficial Android manga reader based on JMComic3. For adults only.</p>
 
 <p align="center">
-  <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.18/JMComic-2.1.18.apk"><img src="./docs/images/download-2.svg" width="288" alt="Download Android APK · 2.1.18"></a>
+  <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.19/JMComic-2.1.19.apk"><img src="./docs/images/download-2.svg" width="288" alt="Download Android APK · 2.1.19"></a>
 </p>
 
-<p align="center"><a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.18/JMComic-2.1.18.apk"><b>APK · 5.37 MiB</b></a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.18/JMComic-2.1.18.zip">ZIP</a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.1.18">2.1.18 release</a>　·　<a href="./v2.1.18/SHA256SUMS.txt">SHA-256</a></p>
+<p align="center"><a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.19/JMComic-2.1.19.apk"><b>APK · 5.39 MiB</b></a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.19/JMComic-2.1.19.zip">ZIP</a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.1.19">2.1.19 release</a>　·　<a href="./v2.1.19/SHA256SUMS.txt">SHA-256</a></p>
 
 <p align="center">
   <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/latest"><img src="https://img.shields.io/github/v/release/zhenglezhengl-cmd/JM-Reader?style=flat&amp;label=Release&amp;labelColor=363636&amp;color=131313" alt="Release"></a>
   <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases"><img src="https://img.shields.io/github/downloads/zhenglezhengl-cmd/JM-Reader/total?style=flat&amp;label=Assets&amp;labelColor=363636&amp;color=131313" alt="Assets"></a>
   <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/stargazers"><img src="https://img.shields.io/github/stars/zhenglezhengl-cmd/JM-Reader?style=flat&amp;label=Stars&amp;labelColor=363636&amp;color=131313" alt="Stars"></a>
 </p>
+
+## Download chapters and read offline
+
+Tap **下载** on a book page and choose chapters. Open **离线书架** from Home, Profile or the startup network screen to pause, resume by page, repair missing pages or read completed chapters. Only download content you have permission to save. Keep the app in the foreground. Downloads stay in the app under the current account. Uninstalling or clearing app data removes them.
+
+Tap **增强阅读** in the reader for position restore, adaptive preloading, image retries, route selection, immersive mode and landscape spreads. The temporary cache defaults to 128 MB and seven days. Clearing it leaves manual downloads intact.
 
 ## Make the library yours
 
@@ -33,12 +39,12 @@ Tap **＋ 关注** on a book page to follow its author. Tap their name in **关�
 
 ## Install or upgrade
 
-Download the APK or unzip the backup archive. Verify the checksum before installing. You can install 2.1.18 over 2.1.16 or 2.1.17 without uninstalling. If the old updater fails, install this release manually once to enable fallback update checks. Fix5 and earlier builds cannot upgrade in place. Keep your old installation and local data.
+Download the APK or unzip the backup archive. Verify the checksum before installing. You can install 2.1.19 over 2.1.16, 2.1.17 or 2.1.18 without uninstalling. If the old updater fails, install this release manually once to enable fallback update checks. Fix5 and earlier builds cannot upgrade in place. Keep your old installation and local data.
 
-For slow connections, open your profile and try **直连优选** for API routes, then **图片优选** for images. Turn off any network accelerator first to test direct access. The app compares existing routes. It adds no mainland China servers. Release 2.1.18 passed 184 offline checks. Physical Android devices and mainland Chinese carrier networks remain untested.
+For slow connections, open your profile and try **直连优选** for API routes, then **图片优选** for images. Turn off any network accelerator first to test direct access. The app compares existing routes. It adds no mainland China servers. Release 2.1.19 passed 208 offline checks. Physical Android devices and mainland Chinese carrier networks remain untested.
 
 If JMComic helps you manage your library, consider starring the project. [Report an issue](https://github.com/zhenglezhengl-cmd/JM-Reader/issues) with the app version, Android version, network type and steps to reproduce. Remove account details and reading history first. The Assets badge counts downloads of all release files, including archives and patches.
 
-[Latest release](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/latest) · [Patch and tests](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.18/JMComic-2.1.18-patch.zip) · [Release history and credits](./README.md)
+[Latest release](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/latest) · [Patch and tests](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.19/JMComic-2.1.19-patch.zip) · [Release history and credits](./README.md)
 
 Published by [zhenglezhengl-cmd](https://github.com/zhenglezhengl-cmd). Based on [JMComic3-APK-NO-Ads](https://github.com/Tom6814/JMComic3-APK-NO-Ads/releases/tag/v2.1.15), maintained by Tom6814 and contributors. [Upstream MIT license](./UPSTREAM-LICENSE.txt) © 2026 Silver whale.

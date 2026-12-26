@@ -7,16 +7,24 @@
 <p align="center">关注喜欢的作者，隐藏不想看的作品。<br>基于 JMComic3 的非官方安卓漫画阅读器，原名 JM 阅藏。仅限成年人使用。</p>
 
 <p align="center">
-  <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.18/JMComic-2.1.18.apk"><img src="./docs/images/download-0.svg" width="288" alt="下载 Android APK · 2.1.18"></a>
+  <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.19/JMComic-2.1.19.apk"><img src="./docs/images/download-0.svg" width="288" alt="下载 Android APK · 2.1.19"></a>
 </p>
 
-<p align="center"><a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.18/JMComic-2.1.18.apk"><b>APK · 5.37 MiB</b></a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.18/JMComic-2.1.18.zip">备用 ZIP</a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.1.18">2.1.18 正式版</a>　·　<a href="./v2.1.18/SHA256SUMS.txt">校验值</a></p>
+<p align="center"><a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.19/JMComic-2.1.19.apk"><b>APK · 5.39 MiB</b></a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.19/JMComic-2.1.19.zip">备用 ZIP</a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.1.19">2.1.19 正式版</a>　·　<a href="./v2.1.19/SHA256SUMS.txt">校验值</a></p>
 
 <p align="center">
   <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/latest"><img src="https://img.shields.io/github/v/release/zhenglezhengl-cmd/JM-Reader?style=flat&amp;label=Release&amp;labelColor=363636&amp;color=131313" alt="Release"></a>
   <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases"><img src="https://img.shields.io/github/downloads/zhenglezhengl-cmd/JM-Reader/total?style=flat&amp;label=Assets&amp;labelColor=363636&amp;color=131313" alt="Assets"></a>
   <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/stargazers"><img src="https://img.shields.io/github/stars/zhenglezhengl-cmd/JM-Reader?style=flat&amp;label=Stars&amp;labelColor=363636&amp;color=131313" alt="Stars"></a>
 </p>
+
+## 下载漫画，断网也能读
+
+在漫画详情点 **下载 → 勾选章节 → 下载所选**。回到首页或个人中心打开 **离线书架**，查看进度、暂停、续传、修复缺页或阅读已完成的章节。断网启动时可在选线页进入书架。
+
+下载时请保持应用在前台，关闭后可按页续传。仅下载有权离线阅读的内容。下载保存在应用内，按账号区分。卸载或清除数据会丢失本机下载。
+
+在线阅读器顶栏新增 **增强阅读**，可自动续读、按网络情况预加载、切换图片线路、沉浸阅读或横屏双页。临时缓存默认上限 128 MB，7 天未使用自动清理。清理缓存不会移除手动下载。
 
 ## 让书架更合心意
 
@@ -36,15 +44,15 @@
 
 ## 安装与更新
 
-- **首次安装**　下载上方 APK，或解压备用 ZIP 后打开其中的 APK。请核对版本和 [SHA-256](./v2.1.18/SHA256SUMS.txt)。
-- **从 2.1.16 或 2.1.17 更新**　可以直接覆盖安装。若应用内检查更新失败，手动安装一次 2.1.18 即可使用备用更新清单。Fix5 及更早版本无法直接覆盖，请先保留旧应用及本地记录。
+- **首次安装**　下载上方 APK，或解压备用 ZIP 后打开其中的 APK。请核对版本和 [SHA-256](./v2.1.19/SHA256SUMS.txt)。
+- **从 2.1.16、2.1.17 或 2.1.18 更新**　可以直接覆盖安装。若应用内检查更新失败，手动安装一次 2.1.19 即可使用备用更新清单。Fix5 及更早版本无法直接覆盖，请先保留旧应用及本地记录。
 - **后续版本**　在个人中心点「检查更新」，或查看 [最新正式版](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/latest)。上方 Assets 统计所有版本的附件下载次数，包含 ZIP 和补丁。
 
 ## 加载慢时怎么选线路
 
 在个人中心点 **直连优选**，等候复测完成，再点 **图片优选**。想测试不使用加速器的效果，请先关闭加速器。应用只测试现有线路，未新增大陆服务器。没有可用候选时会保留原线路。
 
-2.1.18 已通过 184 项离线检查，尚未完成 Android 真机和中国大陆运营商网络实测。[更新说明](./v2.1.18/README.md) · [维护补丁与测试记录](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.18/JMComic-2.1.18-patch.zip) · [发布约定](./.github/RELEASING.md)
+2.1.19 已通过 208 项离线检查，尚未完成 Android 真机和中国大陆运营商网络实测。[更新说明](./v2.1.19/README.md) · [维护补丁与测试记录](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.19/JMComic-2.1.19-patch.zip) · [发布约定](./.github/RELEASING.md)
 
 ## 参与反馈
 
@@ -52,6 +60,8 @@
 
 <details>
 <summary>历史版本与旧版截图</summary>
+
+[JMComic 2.1.18](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.1.18) · 更新检查、图片测速与直连优选。
 
 [JMComic 2.1.17](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.1.17) · 关注作者与自定义黑名单。
 
@@ -120,5 +130,6 @@
 | 2.1.16 固定签名证书 | `1b0c6b8594eb3b8fd725f1ce61d6521da41b3d1b98354569ed76d08923e5222e` |
 | JMComic 2.1.17 安装包 | `d5282283333a12542a421ab7edbb328cac0365bf712a91230896f9b7e4a371e8` |
 | JMComic 2.1.18 安装包 | `3eb25c64fe4864c995badbeff16015c94d9eb626d7237b4cfc9bf11abce2f365` |
+| JMComic 2.1.19 安装包 | `877c832b3fd8245298b676a9038cef1154a270a7ec062e60eb46e26c516e3473` |
 
 </details>
