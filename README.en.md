@@ -1,0 +1,44 @@
+<p align="center"><img src="./docs/images/jmcomic.png" width="100%" alt="JMComic · Android"></p>
+
+<p align="center"><a href="./README.md">简体中文</a>　·　<a href="./README.zh-Hant.md">繁體中文</a>　·　English</p>
+
+<h1 align="center">JMComic · Android</h1>
+
+<p align="center">Follow favorite authors and hide titles without losing your bookmarks.<br>An unofficial Android manga reader based on JMComic3. For adults only.</p>
+
+<p align="center">
+  <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.18/JMComic-2.1.18.apk"><img src="./docs/images/download-2.svg" width="288" alt="Download Android APK · 2.1.18"></a>
+</p>
+
+<p align="center"><a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.18/JMComic-2.1.18.apk"><b>APK · 5.37 MiB</b></a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.18/JMComic-2.1.18.zip">ZIP</a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.1.18">2.1.18 release</a>　·　<a href="./v2.1.18/SHA256SUMS.txt">SHA-256</a></p>
+
+<p align="center">
+  <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/latest"><img src="https://img.shields.io/github/v/release/zhenglezhengl-cmd/JM-Reader?style=flat&amp;label=Release&amp;labelColor=363636&amp;color=131313" alt="Release"></a>
+  <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases"><img src="https://img.shields.io/github/downloads/zhenglezhengl-cmd/JM-Reader/total?style=flat&amp;label=Assets&amp;labelColor=363636&amp;color=131313" alt="Assets"></a>
+  <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/stargazers"><img src="https://img.shields.io/github/stars/zhenglezhengl-cmd/JM-Reader?style=flat&amp;label=Stars&amp;labelColor=363636&amp;color=131313" alt="Stars"></a>
+</p>
+
+## Make the library yours
+
+Tap **＋ 关注** on a book page to follow its author. Tap their name in **关注作者** to find recent work. To hide a series without removing it from your favorites, add its ID to **黑名单**. Remove the rule to see the series again.
+
+[![Following authors in light mode and managing filters in dark mode](./docs/images/preferences.png)](./docs/images/preferences.png)
+
+*Illustration of the Chinese interface in 2.1.18 with fictional data. Follows and filters stay on this device.*
+
+- **Library** — Pin favorites, switch between grid and list views, and search loaded books by author or title.
+- **Filters** — Hide titles by keyword or match an author, tag or ID exactly. NTR and AI filters work independently and may miss books with incomplete metadata.
+- **Reading** — Browse the romance chart by likes. The monochrome interface removes homepage ad slots, sponsorship shortcuts and reader ad pages. Age confirmation remains in place.
+- **Check-in** — Sign in and enable automatic check-in to run it when the app opens or returns to the foreground.
+
+## Install or upgrade
+
+Download the APK or unzip the backup archive. Verify the checksum before installing. You can install 2.1.18 over 2.1.16 or 2.1.17 without uninstalling. If the old updater fails, install this release manually once to enable fallback update checks. Fix5 and earlier builds cannot upgrade in place. Keep your old installation and local data.
+
+For slow connections, open your profile and try **直连优选** for API routes, then **图片优选** for images. Turn off any network accelerator first to test direct access. The app compares existing routes. It adds no mainland China servers. Release 2.1.18 passed 184 offline checks. Physical Android devices and mainland Chinese carrier networks remain untested.
+
+If JMComic helps you manage your library, consider starring the project. [Report an issue](https://github.com/zhenglezhengl-cmd/JM-Reader/issues) with the app version, Android version, network type and steps to reproduce. Remove account details and reading history first. The Assets badge counts downloads of all release files, including archives and patches.
+
+[Latest release](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/latest) · [Patch and tests](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.18/JMComic-2.1.18-patch.zip) · [Release history and credits](./README.md)
+
+Published by [zhenglezhengl-cmd](https://github.com/zhenglezhengl-cmd). Based on [JMComic3-APK-NO-Ads](https://github.com/Tom6814/JMComic3-APK-NO-Ads/releases/tag/v2.1.15), maintained by Tom6814 and contributors. [Upstream MIT license](./UPSTREAM-LICENSE.txt) © 2026 Silver whale.
