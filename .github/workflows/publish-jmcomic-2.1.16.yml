@@ -7,7 +7,7 @@ permissions:
   contents: write
 jobs:
   publish:
-    if: github.repository == 'zhenglezhengl-cmd/JM-Reader' && github.event.before == 'a752d58820c551e6d3d193d1625b63670b6d675b'
+    if: github.repository == 'zhenglezhengl-cmd/JM-Reader' && github.event.before == '4886c3ecdde66b3f51880470ca0414d7e2849c9b'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     env:
@@ -40,9 +40,13 @@ jobs:
           "$tools/apksigner" verify --verbose --print-certs "$apk" > verification.txt
           grep -F 'Verified using v1 scheme (JAR signing): true' verification.txt
           grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' verification.txt
-          grep -F 'Signer #1 certificate SHA-256 digest: 1b0c6b8594eb3b8fd725f1ce61d6521da41b3d1b98354569ed76d08923e5222e' verification.txt
+          head -25 verification.txt
+          keytool -printcert -jarfile "$apk" -rfc | openssl x509 -outform DER > signer.der
+          echo '1b0c6b8594eb3b8fd725f1ce61d6521da41b3d1b98354569ed76d08923e5222e  signer.der' | sha256sum -c -
           "$tools/zipalign" -c 4 "$apk"
+          echo "Verified APK alignment"
           "$tools/aapt" dump badging "$apk" > badging.txt
+          head -1 badging.txt
           grep -F "package: name='app.local.jmreader.comic' versionCode='20121' versionName='2.1.16'" badging.txt
       - name: Publish verified stable assets and confirm Latest
         shell: bash
