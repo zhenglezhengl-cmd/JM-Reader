@@ -1,0 +1,106 @@
+name: Publish JMComic 2.1.17
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-jmcomic-2.1.17.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'zhenglezhengl-cmd/JM-Reader' && github.event.before == '736dea5ea6eeec94cf30020b8fd27f3b2bbecfbe'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_REPO: zhenglezhengl-cmd/JM-Reader
+      TAG: v2.1.17
+    steps:
+      - name: Fetch and verify the pinned public files
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://raw.githubusercontent.com/$GH_REPO/$GITHUB_SHA"
+          for file in JMComic-2.1.17.apk JMComic-2.1.17.zip JMComic-2.1.17-patch.zip SHA256SUMS.txt README.md; do
+            curl --retry 4 --retry-all-errors -fsSL "$base/$TAG/$file" -o "$file"
+          done
+          curl --retry 4 --retry-all-errors -fsSL "$base/UPSTREAM-LICENSE.txt" -o UPSTREAM-LICENSE.txt
+          sha256sum -c <<'CHECKS'
+          9d2045317bd2481657e03b1cd8ba781ed0d8380e3f4565718dce301dd1e5779f  README.md
+          99dcfa7b94c7e161bec3c8a21e9a798181231b0e73ae93167fbebb8fdaa28310  SHA256SUMS.txt
+          53e5d19ca30e19ba2638904ab627927812e4b33ae2f4ec4a4ecccb14d1603874  UPSTREAM-LICENSE.txt
+          CHECKS
+          sha256sum -c SHA256SUMS.txt
+          unzip -p JMComic-2.1.17.zip JMComic-2.1.17.apk | cmp - JMComic-2.1.17.apk
+          unzip -tq JMComic-2.1.17-patch.zip
+      - name: Verify Android release identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=JMComic-2.1.17.apk
+          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          "$tools/apksigner" verify --verbose --print-certs "$apk" > verification.txt
+          grep -F 'Verified using v1 scheme (JAR signing): true' verification.txt
+          grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' verification.txt
+          head -25 verification.txt
+          keytool -printcert -jarfile "$apk" -rfc | openssl x509 -outform DER > signer.der
+          echo '1b0c6b8594eb3b8fd725f1ce61d6521da41b3d1b98354569ed76d08923e5222e  signer.der' | sha256sum -c -
+          "$tools/zipalign" -c 4 "$apk"
+          echo "Verified APK alignment"
+          "$tools/aapt" dump badging "$apk" > badging.txt
+          head -1 badging.txt
+          grep -F "package: name='app.local.jmreader.comic' versionCode='20122' versionName='2.1.17'" badging.txt
+      - name: Publish verified stable assets and confirm Latest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, subprocess, time
+          repo, tag, commit = (os.environ[k] for k in ('GH_REPO','TAG','GITHUB_SHA'))
+          assert repo == os.environ['GITHUB_REPOSITORY'] and tag == 'v2.1.17'
+          files = ['JMComic-2.1.17.apk','JMComic-2.1.17.zip','JMComic-2.1.17-patch.zip','SHA256SUMS.txt','UPSTREAM-LICENSE.txt']
+          title = 'JMComic 2.1.17 正式版 · 关注作者与自定义黑名单'
+          notes = pathlib.Path('README.md').read_text().strip()
+          def gh(*args):
+              return subprocess.check_output(['gh',*args])
+          def api(path, *args):
+              return json.loads(gh('api','repos/'+repo+path,*args))
+          def check(r):
+              assert r['tag_name']==tag and r['name']==title and not r['prerelease']
+              assert r['body'].replace('\r\n','\n').strip()==notes
+              assert sorted(a['name'] for a in r['assets'])==sorted(files)
+              for a in r['assets']:
+                  data = pathlib.Path(a['name']).read_bytes()
+                  assert a['state']=='uploaded' and a['size']==len(data)
+                  if a.get('digest'):
+                      assert a['digest']=='sha256:'+hashlib.sha256(data).hexdigest()
+                  else:
+                      remote=gh('api','repos/'+repo+'/releases/assets/'+str(a['id']),'-H','Accept: application/octet-stream')
+                      assert remote==data
+                  print('Verified',a['name'],len(data))
+          assert not any(x['tag_name']==tag for x in api('/releases?per_page=100')), 'Existing release left unchanged'
+          assert not any(x['ref']=='refs/tags/'+tag for x in api('/git/matching-refs/tags/'+tag)), 'Existing tag left unchanged'
+          gh('release','create',tag,'--repo',repo,'--draft','--target',commit,'--title',title,'--notes-file','README.md',*files)
+          drafts=[x for x in api('/releases?per_page=100') if x['tag_name']==tag and x['draft'] and x['target_commitish']==commit]
+          assert len(drafts)==1
+          path='/releases/'+str(drafts[0]['id'])
+          draft=api(path)
+          check(draft)
+          result=api(path,'--method','PATCH','-F','draft=false','-F','prerelease=false','-f','make_latest=true')
+          assert not result['draft']
+          published=api('/releases/tags/'+tag)
+          assert not published['draft'] and published['id']==draft['id']
+          check(published)
+          assert api('/git/ref/tags/'+tag)['object']['sha']==commit
+          for attempt in range(10):
+              latest=api('/releases/latest')
+              if latest['id']==published['id'] and not latest['prerelease'] and not latest['draft']:
+                  break
+              time.sleep(3)
+          else:
+              raise RuntimeError('Latest release is not confirmed')
+          result={k:latest[k] for k in ('draft','prerelease','tag_name')}
+          result['assets']=[{k:a[k] for k in ('name','browser_download_url','size','state')} for a in latest['assets'] if a['name'].endswith('.apk')]
+          assert len(result['assets'])==1 and result['assets'][0]['browser_download_url']=='https://github.com/'+repo+'/releases/download/'+tag+'/JMComic-2.1.17.apk'
+          print('Updater data',json.dumps(result))
+          print('Verified stable and latest',published['html_url'],published['id'])
+          PY
