@@ -1,31 +1,27 @@
 # JMComic · Android
 
-基于 JMComic3 的非官方改版，原名 JM 阅藏。支持黑白主题、收藏夹管理和自动选线。
+基于 JMComic3 的非官方改版，原名 JM 阅藏。支持黑白主题、收藏管理和网络自动选线。
 
-## [2.1.15 Fix3 · 正式版](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.1.15-fix3)
+## [2.1.15 Fix4 · 正式版](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.1.15-fix4)
 
-**[下载 Android 安装包（5.37 MiB）](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.15-fix3/JMComic-Fix3.apk)**　·　[备用 ZIP（4.50 MiB）](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.15-fix3/JMComic-Fix3.zip)　·　[完整更新说明](./v2.1.15-fix3/README.md)　·　[校验值](./v2.1.15-fix3/SHA256SUMS.txt)
+**[下载 Android 安装包（5.36 MiB）](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.15-fix4/JMComic-Fix4.apk)**　·　[备用 ZIP（4.49 MiB）](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.15-fix4/JMComic-Fix4.zip)　·　[更新说明](./v2.1.15-fix4/README.md)　·　[SHA-256](./v2.1.15-fix4/SHA256SUMS.txt)
 
-| 功能 | 本次更新 |
+| 功能 | 使用方法 |
 | --- | --- |
-| 界面 | 应用名改为 JMComic。首页、底栏、搜索、收藏和网络线路采用黑白主色，保留封面与阅读内容原色 |
-| 网络 | 自动选择可用线路，切换网络后重新测速。部分读取请求失败可换线重试，写入请求不自动重发 |
-| 收藏 | 修复小说分页不全、重复加载、翻页失败后跳页和批量操作误提示 |
-| 阅读 | 返回书架时更新已读状态，合并其他页面新增的阅读进度 |
+| 清理广告 | 移除首页空白轮播、推广横幅、赞助入口、阅读器广告页等固定栏位。保留必要的年龄确认 |
+| 屏蔽 NTR、AI 漫画 | 首页和个人中心各有两个独立开关，默认开启。依赖标题、分类与已知标签，未标注作品可能漏过 |
+| 自动签到 | 登录后在个人中心手动开启。应用打开或回到前台时检查签到，不自动补签或领奖 |
+| 纯爱爱心榜 | 点首页「纯爱」，按服务端最多爱心排序浏览，支持翻页 |
 
-### 安装前请看
+**安装前请保留旧版。** Fix4 使用独立签名及包名 `app.local.jmreader.mono4`，可与 Fix3 并存，不能直接覆盖。安装后需重新登录，本机记录、下载及设置不会自动迁移。备用 ZIP 解压后可得到相同的 APK。
 
-1. 下载 `JMComic-Fix3.apk` 直接安装。若使用备用 ZIP，先解压再安装。两种方式得到的 APK 完全相同。
-2. **无需卸载旧版。** Fix3 使用独立测试签名和包名 `app.local.jmreader.mono3`，可以与旧版并存。请重新登录。本地阅读进度、置顶、下载和偏好不会自动迁移。在线收藏仍可能同步到同一账号。
-3. 在会员页的网络测速界面，可查看响应时间、切换线路或重新测速。真实网络表现会随服务器和运营商变化。
+本版通过 140 项离线检查和 APK v1、v2 签名验证。尚未在 Android 真机上验证界面、在线签到和实时排名。反馈问题请提供设备型号、Android 版本和复现步骤，注意遮挡账号信息。
 
-已通过 116 项离线检查和 APK v1、v2 签名验证。尚未完成 Android 真机安装、界面渲染和在线账号验证。欢迎在 [Issues](https://github.com/zhenglezhengl-cmd/JM-Reader/issues) 提交设备型号、Android 版本和复现步骤，请先遮挡账号信息。
-
-[维护补丁与测试记录](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.15-fix3/JMComic-Fix3-patch.zip) · [全部发布版本](https://github.com/zhenglezhengl-cmd/JM-Reader/releases)
-
-[发布约定](./.github/RELEASING.md)
+[反馈问题](https://github.com/zhenglezhengl-cmd/JM-Reader/issues) · [维护补丁及测试记录](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.15-fix4/JMComic-Fix4-patch.zip) · [全部版本](https://github.com/zhenglezhengl-cmd/JM-Reader/releases) · [发布约定](./.github/RELEASING.md)
 
 ## 历史版本
+
+[JMComic 2.1.15 Fix3 · 黑白主题、自动选线和收藏修复](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.1.15-fix3)
 
 <details>
 <summary>JM 阅藏 2.1.15 · 旧版下载、界面预览和使用说明</summary>
@@ -73,3 +69,4 @@
 | 上游 `v2.1.15-NoGamesMovies.apk` | `7684d89d65d97b8c3e8588eb0ad504c8ff6d3b45ae909976d4d093872447a5e3` |
 | JM 阅藏 2.1.15 安装包 | `5327c8a2b6fa2c2ac0d9af9c194a4a3cec7e85f73fc0ec6388b83c6fc35ce789` |
 | JMComic 2.1.15 Fix3 安装包 | `9bb0855fbbd7904df7bc8d6097eacd8c85740f0a0042e5fb3d507e473144fd20` |
+| JMComic 2.1.15 Fix4 安装包 | `029844d259ed4b2901c6ef7923021e0c629c398db00f01a02f7f783821828325` |
