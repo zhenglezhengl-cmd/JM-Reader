@@ -1,8 +1,34 @@
-# JM 阅藏 · Android
+# JMComic · Android
 
-**JM（禁漫天堂）｜全新 UI 设计与收藏夹增强版**
+基于 JMComic3 的非官方改版，原名 JM 阅藏。支持黑白主题、收藏夹管理和自动选线。
 
-基于 JMComic3 2.1.15 的非官方界面改版。用列表读书名，用网格找封面，常看的作品可在本机置顶。
+## 2.1.15 Fix3 · 预发布版
+
+**[下载 Android 安装包（5.37 MiB）](https://github.com/zhenglezhengl-cmd/JM-Reader/raw/refs/heads/main/v2.1.15-fix3/JMComic-Fix3.apk)**　·　[备用 ZIP（4.50 MiB）](https://github.com/zhenglezhengl-cmd/JM-Reader/raw/refs/heads/main/v2.1.15-fix3/JMComic-Fix3.zip)　·　[完整更新说明](./v2.1.15-fix3/README.md)　·　[校验值](./v2.1.15-fix3/SHA256SUMS.txt)
+
+| 功能 | 本次更新 |
+| --- | --- |
+| 界面 | 应用名改为 JMComic。首页、底栏、搜索、收藏和网络线路采用黑白主色，保留封面与阅读内容原色 |
+| 网络 | 自动选择可用线路，切换网络后重新测速。部分读取请求失败可换线重试，写入请求不自动重发 |
+| 收藏 | 修复小说分页不全、重复加载、翻页失败后跳页和批量操作误提示 |
+| 阅读 | 返回书架时更新已读状态，合并其他页面新增的阅读进度 |
+
+### 安装前请看
+
+1. 下载 `JMComic-Fix3.apk` 直接安装。若使用备用 ZIP，先解压再安装。两种方式得到的 APK 完全相同。
+2. **无需卸载旧版。** Fix3 使用独立测试签名和包名 `app.local.jmreader.mono3`，可以与旧版并存。请重新登录。本地阅读进度、置顶、下载和偏好不会自动迁移。在线收藏仍可能同步到同一账号。
+3. 在会员页的网络测速界面，可查看响应时间、切换线路或重新测速。真实网络表现会随服务器和运营商变化。
+
+已通过 116 项离线检查和 APK v1、v2 签名验证。尚未完成 Android 真机安装、界面渲染和在线账号验证。欢迎在 [Issues](https://github.com/zhenglezhengl-cmd/JM-Reader/issues) 提交设备型号、Android 版本和复现步骤，请先遮挡账号信息。
+
+[维护补丁与测试记录](https://github.com/zhenglezhengl-cmd/JM-Reader/raw/refs/heads/main/v2.1.15-fix3/JMComic-Fix3-patch.zip) · [全部发布版本](https://github.com/zhenglezhengl-cmd/JM-Reader/releases)
+
+## 历史版本
+
+<details>
+<summary>JM 阅藏 2.1.15 · 旧版下载、界面预览和使用说明</summary>
+
+以下截图展示旧版界面。Fix3 已改用黑白主题。
 
 **[下载 JM 阅藏 2.1.15 APK · 5.36 MiB](https://github.com/zhenglezhengl-cmd/JM-Reader/raw/refs/heads/main/v2.1.15/JM-Reader-2.1.15.apk)**　·　[SHA-256 校验值](./v2.1.15/SHA256SUMS.txt)　·　[上游项目](https://github.com/Tom6814/JMComic3-APK-NO-Ads)
 
@@ -24,17 +50,19 @@
 
 ## 安装与使用
 
-- 点击本页顶部的下载链接，安装 `JM-Reader-2.1.15.apk`。独立包名为 `app.local.jmreader.shelf`，可与原包共存，无需卸载旧版。新版需重新登录，本地记录和设置不会自动迁移。
+- 点击上方的旧版下载链接，安装 `JM-Reader-2.1.15.apk`。独立包名为 `app.local.jmreader.shelf`，可与原包共存，无需卸载旧版。新版需重新登录，本地记录和设置不会自动迁移。
 - 搜索、阅读状态筛选、标题排序和置顶作用于当前页或已加载的作品。阅读状态根据本机记录判断，置顶信息不跨设备同步。
 - 已通过 APK 签名、文件对齐和资源一致性检查。使用模拟书目离线测试了收藏管理与不同屏幕尺寸的布局。尚未在安卓真机上验证启动、登录和在线同步。
 
+</details>
+
 ## 原作者与来源
 
-原应用为 **JMComic3**。本版基于 [Tom6814](https://github.com/Tom6814) 及贡献者维护的 [JMComic3-APK-NO-Ads v2.1.15](https://github.com/Tom6814/JMComic3-APK-NO-Ads/releases/tag/v2.1.15) 中的 `v2.1.15-NoGamesMovies.apk` 制作。去广告及游戏、小电影板块精简来自上游。本次改动集中在界面、收藏管理和独立安装。
+原应用为 **JMComic3**。本版基于 [Tom6814](https://github.com/Tom6814) 及贡献者维护的 [JMComic3-APK-NO-Ads v2.1.15](https://github.com/Tom6814/JMComic3-APK-NO-Ads/releases/tag/v2.1.15) 中的 `v2.1.15-NoGamesMovies.apk` 制作。去广告及游戏、小电影板块精简来自上游。本仓库的改动集中在界面、收藏管理、阅读记录、线路选择和独立安装。
 
 上游项目的 [MIT 许可证](https://github.com/Tom6814/JMComic3-APK-NO-Ads/blob/v2.1.15/LICENSE) 署名 **Copyright (c) 2026 Silver whale**。本仓库保留了 `UPSTREAM-LICENSE.txt` 原文。原应用与第三方组件、素材的权利归各自权利人所有。
 
-**JM 阅藏** 的界面与收藏优化由 [zhenglezhengl-cmd](https://github.com/zhenglezhengl-cmd) 发布。
+**JMComic（原 JM 阅藏）** 的界面与收藏优化由 [zhenglezhengl-cmd](https://github.com/zhenglezhengl-cmd) 发布。
 
 [查看上游许可证原文](./UPSTREAM-LICENSE.txt) · [核对上游安装包校验值](https://github.com/Tom6814/JMComic3-APK-NO-Ads/releases/expanded_assets/v2.1.15)
 
@@ -42,3 +70,4 @@
 | --- | --- |
 | 上游 `v2.1.15-NoGamesMovies.apk` | `7684d89d65d97b8c3e8588eb0ad504c8ff6d3b45ae909976d4d093872447a5e3` |
 | JM 阅藏 2.1.15 安装包 | `5327c8a2b6fa2c2ac0d9af9c194a4a3cec7e85f73fc0ec6388b83c6fc35ce789` |
+| JMComic 2.1.15 Fix3 安装包 | `9bb0855fbbd7904df7bc8d6097eacd8c85740f0a0042e5fb3d507e473144fd20` |

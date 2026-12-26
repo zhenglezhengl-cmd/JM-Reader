@@ -1,0 +1,78 @@
+name: Publish JMComic Fix3
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-jmcomic-fix3.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'zhenglezhengl-cmd/JM-Reader' && github.event.before == '11e57fb388c36fb8b932e52eecb74828c52b16a7'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_REPO: zhenglezhengl-cmd/JM-Reader
+      TAG: v2.1.15-fix3
+    steps:
+      - name: Fetch and verify the pinned public files
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://raw.githubusercontent.com/$GH_REPO/$GITHUB_SHA"
+          for file in JMComic-Fix3.apk JMComic-Fix3.zip JMComic-Fix3-patch.zip SHA256SUMS.txt README.md; do
+            curl --retry 4 --retry-all-errors -fsSL "$base/$TAG/$file" -o "$file"
+          done
+          curl --retry 4 --retry-all-errors -fsSL "$base/UPSTREAM-LICENSE.txt" -o UPSTREAM-LICENSE.txt
+          sha256sum -c <<'CHECKS'
+          6ae41b9c7f674c4ab9d54a4547a0f989f798dbaab7c8204a100029620741a809  README.md
+          34f4898f2a0c467531aca28d8187c6a75c936d231db05b88e12eaf00e26dfdaf  SHA256SUMS.txt
+          53e5d19ca30e19ba2638904ab627927812e4b33ae2f4ec4a4ecccb14d1603874  UPSTREAM-LICENSE.txt
+          CHECKS
+          sha256sum -c SHA256SUMS.txt
+          unzip -p JMComic-Fix3.zip JMComic-Fix3.apk | cmp - JMComic-Fix3.apk
+          unzip -tq JMComic-Fix3-patch.zip
+      - name: Publish a verified prerelease without changing the stable release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, subprocess
+          repo, tag, commit = (os.environ[k] for k in ('GH_REPO','TAG','GITHUB_SHA'))
+          assert repo == os.environ['GITHUB_REPOSITORY'] and tag == 'v2.1.15-fix3'
+          files = ['JMComic-Fix3.apk','JMComic-Fix3.zip','JMComic-Fix3-patch.zip','SHA256SUMS.txt','UPSTREAM-LICENSE.txt']
+          title = 'JMComic 2.1.15 Fix3 · 黑白主题、自动选线与收藏修复'
+          notes = pathlib.Path('README.md').read_text().strip()
+          def gh(*args):
+              return subprocess.check_output(['gh',*args])
+          def api(path, *args):
+              return json.loads(gh('api','repos/'+repo+path,*args))
+          def check(r):
+              assert r['tag_name']==tag and r['name']==title and r['prerelease']
+              assert r['body'].replace('\r\n','\n').strip()==notes
+              assert sorted(a['name'] for a in r['assets'])==sorted(files)
+              for a in r['assets']:
+                  data = pathlib.Path(a['name']).read_bytes()
+                  assert a['state']=='uploaded' and a['size']==len(data)
+                  if a.get('digest'):
+                      assert a['digest']=='sha256:'+hashlib.sha256(data).hexdigest()
+                  else:
+                      remote=gh('api','repos/'+repo+'/releases/assets/'+str(a['id']),'-H','Accept: application/octet-stream')
+                      assert remote==data
+                  print('Verified',a['name'],len(data))
+          assert not any(x['tag_name']==tag for x in api('/releases?per_page=100')), 'Existing release left unchanged'
+          assert not any(x['ref']=='refs/tags/'+tag for x in api('/git/matching-refs/tags/'+tag)), 'Existing tag left unchanged'
+          gh('release','create',tag,'--repo',repo,'--draft','--prerelease','--target',commit,'--title',title,'--notes-file','README.md',*files)
+          drafts=[x for x in api('/releases?per_page=100') if x['tag_name']==tag and x['draft'] and x['target_commitish']==commit]
+          assert len(drafts)==1
+          path='/releases/'+str(drafts[0]['id'])
+          draft=api(path)
+          check(draft)
+          result=api(path,'--method','PATCH','-F','draft=false','-F','prerelease=true','-f','make_latest=false')
+          assert not result['draft']
+          published=api('/releases/tags/'+tag)
+          assert not published['draft'] and published['id']==draft['id']
+          check(published)
+          assert api('/git/ref/tags/'+tag)['object']['sha']==commit
+          print('Published and verified',published['html_url'])
+          PY
