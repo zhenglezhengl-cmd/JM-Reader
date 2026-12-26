@@ -1,12 +1,12 @@
 {
   "draft": false,
   "prerelease": false,
-  "tag_name": "v2.1.19",
+  "tag_name": "v2.2.0",
   "assets": [
     {
-      "name": "JMComic-2.1.19.apk",
-      "browser_download_url": "https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.19/JMComic-2.1.19.apk",
-      "size": 5646987,
+      "name": "JMComic-2.2.0.apk",
+      "browser_download_url": "https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.2.0/JMComic-2.2.0.apk",
+      "size": 5649864,
       "state": "uploaded"
     }
   ]
