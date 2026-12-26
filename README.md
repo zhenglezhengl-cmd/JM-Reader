@@ -2,9 +2,11 @@
 
 基于 JMComic3 的非官方改版，原名 JM 阅藏。支持黑白主题、收藏管理和网络自动选线。
 
-## [2.1.15 Fix4 · 正式版](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.1.15-fix4)
+## [2.1.15 Fix5 · 正式版](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.1.15-fix5)
 
-**[下载 Android 安装包（5.36 MiB）](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.15-fix4/JMComic-Fix4.apk)**　·　[备用 ZIP（4.49 MiB）](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.15-fix4/JMComic-Fix4.zip)　·　[更新说明](./v2.1.15-fix4/README.md)　·　[SHA-256](./v2.1.15-fix4/SHA256SUMS.txt)
+**[下载 Android 安装包（5.36 MiB）](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.15-fix5/JMComic-Fix5.apk)**　·　[备用 ZIP（4.49 MiB）](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.15-fix5/JMComic-Fix5.zip)　·　[更新说明](./v2.1.15-fix5/README.md)　·　[SHA-256](./v2.1.15-fix5/SHA256SUMS.txt)
+
+**Fix4 用户请安装 Fix5。** 如果选线后出现「畫面載入失敗」并提示 `window.JMPlus.sections is not a function`，无需清除数据或反复切换线路。Fix5 修复了首页收到书目时的渲染错误。
 
 | 功能 | 使用方法 |
 | --- | --- |
@@ -13,13 +15,15 @@
 | 自动签到 | 登录后在个人中心手动开启。应用打开或回到前台时检查签到，不自动补签或领奖 |
 | 纯爱爱心榜 | 点首页「纯爱」，按服务端最多爱心排序浏览，支持翻页 |
 
-**安装前请保留旧版。** Fix4 使用独立签名及包名 `app.local.jmreader.mono4`，可与 Fix3 并存，不能直接覆盖。安装后需重新登录，本机记录、下载及设置不会自动迁移。备用 ZIP 解压后可得到相同的 APK。
+**请保留旧版。** Fix4 的临时签名密钥未保留。Fix5 使用独立签名和包名 `app.local.jmreader.mono5`，可以与 Fix4 并存，无法覆盖安装。首次打开需重新登录。本机下载、阅读进度、置顶和设置不会自动迁移。两个版本的桌面名称都是 JMComic，可以在应用信息里核对版本号 `2.1.15-fix5`。
 
-本版通过 140 项离线检查和 APK v1、v2 签名验证。尚未在 Android 真机上验证界面、在线签到和实时排名。反馈问题请提供设备型号、Android 版本和复现步骤，注意遮挡账号信息。
+使用模拟数据完成 144 项离线检查，并验证 APK v1、v2 签名及文件对齐。尚未在 Android 真机上验证联网、登录和页面显示。
 
-[反馈问题](https://github.com/zhenglezhengl-cmd/JM-Reader/issues) · [维护补丁及测试记录](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.15-fix4/JMComic-Fix4-patch.zip) · [全部版本](https://github.com/zhenglezhengl-cmd/JM-Reader/releases) · [发布约定](./.github/RELEASING.md)
+[反馈问题](https://github.com/zhenglezhengl-cmd/JM-Reader/issues) · [维护补丁及测试记录](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.15-fix5/JMComic-Fix5-patch.zip) · [全部版本](https://github.com/zhenglezhengl-cmd/JM-Reader/releases) · [发布约定](./.github/RELEASING.md)
 
 ## 历史版本
+
+[JMComic 2.1.15 Fix4](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.1.15-fix4) · 已知首页加载问题，请使用 Fix5。
 
 [JMComic 2.1.15 Fix3 · 黑白主题、自动选线和收藏修复](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.1.15-fix3)
 
@@ -70,3 +74,4 @@
 | JM 阅藏 2.1.15 安装包 | `5327c8a2b6fa2c2ac0d9af9c194a4a3cec7e85f73fc0ec6388b83c6fc35ce789` |
 | JMComic 2.1.15 Fix3 安装包 | `9bb0855fbbd7904df7bc8d6097eacd8c85740f0a0042e5fb3d507e473144fd20` |
 | JMComic 2.1.15 Fix4 安装包 | `029844d259ed4b2901c6ef7923021e0c629c398db00f01a02f7f783821828325` |
+| JMComic 2.1.15 Fix5 安装包 | `da30ee3d9057b698fcc25b28ca2dc05eab4897a98f4bdc60f56207540a04d3f3` |
