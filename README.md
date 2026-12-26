@@ -2,9 +2,9 @@
 
 基于 JMComic3 的非官方改版，原名 JM 阅藏。支持黑白主题、收藏夹管理和自动选线。
 
-## 2.1.15 Fix3 · 预发布版
+## [2.1.15 Fix3 · 正式版](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.1.15-fix3)
 
-**[下载 Android 安装包（5.37 MiB）](https://github.com/zhenglezhengl-cmd/JM-Reader/raw/refs/heads/main/v2.1.15-fix3/JMComic-Fix3.apk)**　·　[备用 ZIP（4.50 MiB）](https://github.com/zhenglezhengl-cmd/JM-Reader/raw/refs/heads/main/v2.1.15-fix3/JMComic-Fix3.zip)　·　[完整更新说明](./v2.1.15-fix3/README.md)　·　[校验值](./v2.1.15-fix3/SHA256SUMS.txt)
+**[下载 Android 安装包（5.37 MiB）](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.15-fix3/JMComic-Fix3.apk)**　·　[备用 ZIP（4.50 MiB）](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.15-fix3/JMComic-Fix3.zip)　·　[完整更新说明](./v2.1.15-fix3/README.md)　·　[校验值](./v2.1.15-fix3/SHA256SUMS.txt)
 
 | 功能 | 本次更新 |
 | --- | --- |
@@ -21,7 +21,9 @@
 
 已通过 116 项离线检查和 APK v1、v2 签名验证。尚未完成 Android 真机安装、界面渲染和在线账号验证。欢迎在 [Issues](https://github.com/zhenglezhengl-cmd/JM-Reader/issues) 提交设备型号、Android 版本和复现步骤，请先遮挡账号信息。
 
-[维护补丁与测试记录](https://github.com/zhenglezhengl-cmd/JM-Reader/raw/refs/heads/main/v2.1.15-fix3/JMComic-Fix3-patch.zip) · [全部发布版本](https://github.com/zhenglezhengl-cmd/JM-Reader/releases)
+[维护补丁与测试记录](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.15-fix3/JMComic-Fix3-patch.zip) · [全部发布版本](https://github.com/zhenglezhengl-cmd/JM-Reader/releases)
+
+[发布约定](./.github/RELEASING.md)
 
 ## 历史版本
 
