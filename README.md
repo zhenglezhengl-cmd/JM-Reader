@@ -2,34 +2,28 @@
 
 基于 JMComic3 的非官方改版，原名 JM 阅藏。支持黑白主题、收藏管理和网络自动选线。
 
-## [2.1.16 正式版](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.1.16)
+## [2.1.17 正式版](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.1.17)
 
-**[下载 APK（5.37 MiB）](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.16/JMComic-2.1.16.apk)** · [备用 ZIP（4.50 MiB）](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.16/JMComic-2.1.16.zip) · [校验值](https://github.com/zhenglezhengl-cmd/JM-Reader/blob/main/v2.1.16/SHA256SUMS.txt) · [更新说明](./v2.1.16/README.md)
+**[下载 APK（5.37 MiB）](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.17/JMComic-2.1.17.apk)** · [备用 ZIP（4.50 MiB）](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.17/JMComic-2.1.17.zip) · [校验值](https://github.com/zhenglezhengl-cmd/JM-Reader/blob/main/v2.1.17/SHA256SUMS.txt) · [更新说明](./v2.1.17/README.md)
 
-**修复纯爱榜加载失败。** 首页点击「纯爱」，按爱心排名浏览。个人中心新增检查更新、图片优选、接口重测和本地诊断。首页和列表的单项错误可单独重试。
+**已装 2.1.16 的用户可直接在个人中心或设置点击「检查更新」。** 下载 APK 后打开并确认更新，无需卸载。Fix5 和更早版本不能直接覆盖。
 
 | 功能 | 使用方法 |
 | --- | --- |
+| 关注作者 | 在详情页点「＋ 关注」，或在首页、个人中心、设置中管理名单。点作者名查看最新作品 |
+| 黑名单 | 按标题关键词、作者、标签或编号隐藏漫画。在详情页也可添加规则。仅在本机保存，不删除收藏 |
 | 清理广告 | 移除首页空白轮播、推广横幅、赞助入口、阅读器广告页等固定栏位。保留必要的年龄确认 |
 | 屏蔽 NTR、AI 漫画 | 首页和个人中心各有两个独立开关，默认开启。依赖标题、分类与已知标签，未标注作品可能漏过 |
 | 自动签到 | 登录后在个人中心手动开启。应用打开或回到前台时检查签到，不自动补签或领奖 |
 | 纯爱爱心榜 | 点首页「纯爱」，按服务端最多爱心排序浏览，支持翻页 |
 
-## 安装与升级
+作者和标签信息不完整时可能漏筛。按名称识别作者，同名作品可能混在同一作者搜索结果中。通过 173 项离线检查，另测试旧版自动和手动更新逻辑，尚未完成 Android 真机验证。
 
-**本次请保留旧版。** Fix5 的临时签名无法继续使用。2.1.16 从独立包名 `app.local.jmreader.comic` 开始使用固定签名，安装后需要重新登录。原本机下载、阅读进度和设置不会自动迁移。后续使用同一密钥、相同包名和递增版本号构建的版本才可覆盖此版。
-
-可直接下载安装包，也可将备用 ZIP 解压后安装其中相同的 APK。维护补丁和 Source code 压缩包供开发使用。
-
-## 验证范围
-
-已用旧版脚本和模拟搜索响应复现原错误。新版通过 161 项离线检查，其中包括使用 APK 内 React 与 ReactDOM 在内存中渲染纯爱榜、首页栏目及异常卡片。已核对签名、版本、权限和文件对齐，并用同一密钥再次签署递增版本号的本地测试包。
-
-尚未在 Android 真机上验证安装、覆盖升级、系统下载跳转、实时书目、登录或运营商线路延迟。离线测试不能证明所有设备和服务器均正常。
-
-[维护补丁和测试记录](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.16/JMComic-2.1.16-patch.zip) · [反馈问题](https://github.com/zhenglezhengl-cmd/JM-Reader/issues) · [全部版本](https://github.com/zhenglezhengl-cmd/JM-Reader/releases) · [发布约定](./.github/RELEASING.md)
+[维护补丁和测试记录](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.1.17/JMComic-2.1.17-patch.zip) · [反馈问题](https://github.com/zhenglezhengl-cmd/JM-Reader/issues) · [全部版本](https://github.com/zhenglezhengl-cmd/JM-Reader/releases) · [发布约定](./.github/RELEASING.md)
 
 ## 历史版本
+
+[JMComic 2.1.16](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.1.16) · 启用固定签名、更新检查、网络诊断与图片优选，修复纯爱榜。
 
 [JMComic 2.1.15 Fix5](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.1.15-fix5) · 已知纯爱栏目加载异常，请使用 2.1.16。
 
@@ -87,3 +81,4 @@
 | JMComic 2.1.15 Fix5 安装包 | `da30ee3d9057b698fcc25b28ca2dc05eab4897a98f4bdc60f56207540a04d3f3` |
 | JMComic 2.1.16 安装包 | `1eed7d292faf480b2c36b4ef1e0994f5a58f347018d95ca642cbadf7582386bd` |
 | 2.1.16 固定签名证书 | `1b0c6b8594eb3b8fd725f1ce61d6521da41b3d1b98354569ed76d08923e5222e` |
+| JMComic 2.1.17 安装包 | `d5282283333a12542a421ab7edbb328cac0365bf712a91230896f9b7e4a371e8` |
