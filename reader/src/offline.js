@@ -1,0 +1,699 @@
+// Local chapter store. No server URLs, request headers or account tokens are persisted.
+(()=>{
+  "use strict";
+  const W=window,MB=1048576,day=86400000,net=W.JMNet;
+  const clean=x=>String(x??"").replace(/[\x00-\x1f]/g," ").trim().slice(0,160);
+  const id=x=>/^\d{1,16}$/.test(String(x))?String(x):"";
+  const allowed=x=>x===undefined||x===""||x===true||x===1||x==="1";
+  const blocked=x=>!allowed(x?.purchased)||x?.can_download===false||String(x?.can_download)==="0"||x?.locked===true;
+  const stop=()=>{throw Error("stopped")};
+  function check(signal){if(signal?.aborted)stop()}
+  function keyOf(a,c){return a+"/"+c}
+  function chapters(book,album){
+    const a=id(album||book.id);
+    if(!a||!book||blocked(book)||book.id!=null&&id(book.id)!==a)return [];
+    const series=Array.isArray(book.series)&&book.series.length?book.series:[book];
+    const seen=new Set(),out=[];
+    for(const [i,row] of series.entries()){
+      const c=id(row?.id??(row===book?a:null));
+      if(!c||seen.has(c)||blocked(row))continue;
+      seen.add(c);
+      const sort=Number(row.sort)||i+1,title=clean(book.name||book.title)||"作品 "+a;
+      const label=row===book?"单篇":"第 "+sort+" 话"+(row.name?" · "+clean(row.name):"");
+      out.push({a,c,title,label,sort,key:keyOf(a,c)});
+    }
+    return out.sort((x,y)=>x.sort-y.sort);
+  }
+  function origin(v){
+    try{
+      const u=new URL(String(v).startsWith("//")?"https:"+v:v);
+      if(u.protocol==="https:"&&!u.port&&!u.username&&!u.password&&net.validHost(u.hostname))return u;
+    }catch{}
+    return null;
+  }
+  function manifest(t,raw){
+    if(!raw||blocked(raw)||raw.id!=null&&id(raw.id)!==t.c)throw Error("access");
+    if(!Array.isArray(raw.images)||!raw.images.length)throw Error("empty");
+    const pages=raw.images.map((x,i)=>{
+      const src=typeof x==="string"?x:x?.image;
+      const u=origin(src);
+      if(!u||!u.pathname.split("/").pop())throw Error("address");
+      const file=u.pathname.split("/").pop(),page=clean(x?.page??i+1);
+      return {url:u.href,file,page,render:file.match(/^(.+)\.webp$/i)?.[1]||page};
+    });
+    return {pages,scramble:clean(raw.scramble_id)};
+  }
+  function compatible(task,m){
+    return task.scramble===m.scramble&&task.files?.length===m.pages.length&&
+      m.pages.every((x,i)=>x.file===task.files[i]&&x.render===task.names[i]);
+  }
+  function dbOpen(){
+    return new Promise((resolve,reject)=>{
+      const req=indexedDB.open("jm-offline-v1",1);
+      req.onupgradeneeded=()=>{
+        const db=req.result;
+        for(const n of ["tasks","pages","temp","index"])db.createObjectStore(n);
+      };
+      req.onerror=req.onblocked=()=>reject(Error("storage"));
+      req.onsuccess=()=>{const db=req.result;db.onversionchange=()=>db.close();resolve(db)};
+    });
+  }
+  function transaction(db,names,write,op){
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction(names,write?"readwrite":"readonly");
+      let result;
+      tx.oncomplete=()=>resolve(result?.result);
+      tx.onabort=()=>reject(tx.error||Error("storage"));
+      try{result=op(...names.map(n=>tx.objectStore(n)))}catch(e){tx.abort();reject(e)}
+    });
+  }
+  const range=k=>IDBKeyRange.bound(k+"/",k+"/\uffff");
+  const get=(db,n,k)=>transaction(db,[n],false,s=>s.get(k));
+  const all=(db,n)=>transaction(db,[n],false,s=>s.getAll());
+  const put=(db,t)=>transaction(db,["tasks"],true,s=>s.put(t,t.key));
+  const fmt=n=>n>0?(n<MB?Math.ceil(n/1024)+" KB":(n/MB).toFixed(1)+" MB"):"0 MB";
+  const status={queue:"等待中",run:"下载中",pause:"已暂停",done:"已完成",error:"未完成"};
+  function explain(e){
+    return e?.name==="QuotaExceededError"?"空间不足，请清理缓存后继续":
+      ({offline:"网络断开，联网后可继续",access:"请检查登录和章节阅读权限",empty:"未获取到可读图片",address:"图片地址不可用",
+       storage:"离线存储不可用，请检查可用空间",change:"章节内容已变更，请删除旧任务后重新下载",
+       large:"单张图片过大",timeout:"请求超时",decode:"图片损坏，请重新下载",route:"暂时没有可用的备用图片线路",
+       busy:"请等网络连接完成后再试",missing:"本地缺页，请在下载管理中修复"}[e?.message]||"读取失败，请检查线路或可用空间后重试");
+  }
+  const configInt=(name,values,defaultValue)=>{try{const n=Number(localStorage.getItem(name)??defaultValue);return values.includes(n)?n:defaultValue}catch{return defaultValue}};
+  let cfg={},client,path,render,owner=null,dbPromise,serial=Promise.resolve(),running=null,current=null,epoch=0;
+  let mainReader=null;
+  let tasks=new Map(),tmp=new Map(),cacheSize=configInt("jm.temp.mb",[0,64,128,256,512],128);
+  let age=configInt("jm.temp.days",[1,3,7,14,30],7),gen=0;
+  const db=()=>dbPromise??=dbOpen().catch(e=>{dbPromise=null;throw e});
+  function locked(fn){
+    const next=serial.then(fn);serial=next.catch(()=>{});return next;
+  }
+  function bind(g,c,p,paint){
+    cfg=g;client=c;path=p;render=paint;
+    const next=g.logined?(id(g.memberInfo?.uid)||"pending"):"guest";
+    if(owner===next)return;
+    if(owner!==null){gen++;running?.abort();dismiss()}
+    owner=next;epoch++;tasks=new Map();tmp=new Map();current=null;
+    loaded=null;
+    if(W.indexedDB)load().catch(()=>{});
+  }
+  let loaded=null;
+  function load(){
+    if(loaded)return loaded;
+    const token=epoch;
+    return loaded=locked(async()=>{
+      const d=await db(),list=await all(d,"tasks"),cache=await all(d,"index");
+      if(epoch!==token)stop();
+      tasks=new Map(list.filter(t=>t.key.startsWith(owner+"/")).map(t=>[t.key,t]));
+      tmp=new Map(cache.map(x=>[x.key,x]));
+      for(const t of tasks.values())if(["run","queue"].includes(t.state)){
+        if(epoch!==token)stop();
+        t.state=intact(t)?"done":"pause";
+        t.error=t.state==="done"?"":"已保留进度，点继续";await put(d,t)
+      }
+      if(epoch!==token)stop();
+      await prune(d);
+    }).catch(e=>{if(epoch===token)loaded=null;throw e});
+  }
+  const total=items=>[...items.values()].reduce((n,t)=>n+t.bytes,0);
+  async function prune(d,clear=false,need=0){
+    let size=total(tmp)+need;
+    const gone=[];
+    for(const x of [...tmp.values()].sort((a,b)=>a.at-b.at)){
+      if(clear||Date.now()-x.at>age*day||size>cacheSize*MB){gone.push(x.key);size-=x.bytes}
+    }
+    if(gone.length){
+      await transaction(d,["index","temp"],true,(a,b)=>{for(const k of gone){a.delete(k);b.delete(k)}});
+      for(const k of gone)tmp.delete(k);
+    }
+  }
+  async function cached(k){
+    if(!cacheSize)return;
+    return locked(async()=>{
+      const meta=tmp.get(k);if(!meta)return;
+      const d=await db(),b=await get(d,"temp",k);
+      if(!b||Date.now()-meta.at>age*day)return;
+      meta.at=Date.now();await transaction(d,["index"],true,s=>s.put(meta,k));return b;
+    });
+  }
+  async function remember(k,blob,version){
+    return locked(async()=>{
+      if(version!==gen||!cacheSize||blob.size>cacheSize*MB||tmp.has(k))return;
+      const d=await db(),x={key:k,bytes:blob.size,at:Date.now()};
+      await prune(d,false,x.bytes);
+      if(version!==gen)return;
+      await transaction(d,["index","temp"],true,(a,b)=>{a.put(x,k);b.put(blob,k)});
+      tmp.set(k,x);
+    });
+  }
+  async function fetchChapter(t,signal){
+    check(signal);
+    if(W.navigator?.onLine===false)throw Error("offline");
+    if(!cfg.hostReady||!path||!client)throw Error("busy");
+    let data;
+    await client.fetchGet(path("API_COMIC_READ"),{id:t.c,express:cfg.express||""},r=>{if(r?.code===200)data=r.data},()=>{});
+    check(signal);
+    return manifest(t,data);
+  }
+  // Only process URLs supplied by the reader. The native fallback is limited to official image paths.
+  async function bytes(url,signal){
+    const u=origin(url);if(!u)throw Error("address");
+    const ac=new AbortController(),cancel=()=>ac.abort(),timer=setTimeout(cancel,15000);
+    signal.addEventListener("abort",cancel,{once:true});
+    try{
+      check(signal);
+      let r;
+      try{r=await fetch(url,{signal:ac.signal,credentials:"omit",referrerPolicy:"no-referrer",redirect:"error",cache:"no-store"})}
+      catch(e){
+        check(signal);
+        if(ac.signal.aborted)throw Error("timeout");
+        const cap=W.Capacitor;
+        if(!cap?.isNativePlatform?.()||!cap?.nativePromise||!/^\/media\/(photos|albums)\//.test(u.pathname))throw e;
+        const res=await cap.nativePromise("CapacitorHttp","get",{url:u.href,disableRedirects:true,
+          responseType:"arraybuffer",connectTimeout:6500,readTimeout:14000});
+        check(signal);
+        if(res?.status!==200||typeof res.data!=="string")throw Error("image");
+        if(res.data.length>32*MB)throw Error("large");
+        const raw=atob(res.data),buf=new Uint8Array(raw.length);
+        for(let i=0;i<raw.length;i++)buf[i]=raw.charCodeAt(i);
+        return new Blob([buf],{type:"application/octet-stream"});
+      }
+      if(r.status!==200)throw Error("image");
+      if(Number(r.headers.get("Content-Length"))>24*MB)throw Error("large");
+      return await r.blob();
+    }finally{signal.removeEventListener("abort",cancel);clearTimeout(timer)}
+  }
+  async function validated(blob,signal){
+    check(signal);
+    if(blob.size>24*MB)throw Error("large");
+    const b=new Uint8Array(await blob.slice(0,16).arrayBuffer()),tag=String.fromCharCode(...b);
+    const type=tag.startsWith("RIFF")&&tag.slice(8,12)==="WEBP"?"webp":b[0]===255&&b[1]===216?"jpeg":
+      tag.startsWith("GIF8")?"gif":b[0]===137&&tag.slice(1,4)==="PNG"?"png":/ftypavi[fs]/.test(tag)?"avif":"";
+    if(!type)throw Error("decode");
+    const img=new Image(),file=blob.slice(0,blob.size,"image/"+type),url=URL.createObjectURL(file);
+    try{
+      img.src=url;await img.decode();
+      if(!img.naturalWidth||!img.naturalHeight||img.naturalWidth*img.naturalHeight>64000000)throw Error("decode");
+      check(signal);return file;
+    }finally{img.removeAttribute("src");URL.revokeObjectURL(url)}
+  }
+  function cacheKey(t,m,i){return [t.key,m.scramble,i,m.pages[i].file].join("/")}
+  async function pageBlob(t,m,i,signal,temporary=false){
+    const k=cacheKey(t,m,i),v=gen;
+    check(signal);
+    let hit=await cached(k).catch(()=>null);check(signal);if(hit)return hit;
+    for(let attempt=0;attempt<3;attempt++){
+      check(signal);if(W.navigator?.onLine===false)throw Error("offline");
+      try{
+        const b=await validated(await bytes(m.pages[i].url,signal),signal);
+        if(temporary)await remember(k,b,v).catch(()=>{});
+        return b;
+      }catch(e){
+        check(signal);
+        if(attempt===2||["address","large"].includes(e.message))throw e;
+        await new Promise(resolve=>setTimeout(resolve,350*(attempt+1)));
+      }
+    }
+  }
+  async function add(list){
+    const token=epoch;
+    await load();
+    const count=await locked(async()=>{
+      if(token!==epoch||owner==="pending")throw Error("busy");
+      const d=await db(),fresh=new Map();
+      for(const row of list){
+        const key=owner+"/"+keyOf(row.a,row.c);
+        if(!tasks.has(key))fresh.set(key,{...row,key,state:"queue",bytes:0,done:0,count:0,created:Date.now(),error:""});
+      }
+      if(fresh.size)await transaction(d,["tasks"],true,s=>{for(const t of fresh.values())s.add(t,t.key)});
+      if(token===epoch)for(const [k,t] of fresh)tasks.set(k,t);
+      return fresh.size;
+    });
+    if(count)W.JMDoctor?.log("download","queue");
+    kick();return count;
+  }
+  const intact=t=>!!t?.count&&t.done===t.count&&t.files?.length===t.count&&t.names?.length===t.count;
+  async function modify(key,action){
+    const token=epoch;
+    if(current===key&&["pause","remove","repair","offline"].includes(action))running?.abort();
+    await locked(async()=>{
+      const t=tasks.get(key);
+      if(!t||token!==epoch)return;
+      const d=await db();
+      if(action==="remove"){
+        await transaction(d,["tasks","pages"],true,(s,p)=>{s.delete(key);p.delete(range(key))});
+        if(token===epoch){tasks.delete(key);forget(key)}
+      }else{
+        if(t.state==="done"&&action!=="repair")return;
+        if(["pause","offline"].includes(action)&&!["run","queue"].includes(t.state))return;
+        if(action==="resume"&&["run","queue"].includes(t.state))return;
+        const paused=action==="pause";
+        const next={...t,state:paused?(intact(t)?"done":"pause"):"queue",
+          error:action==="offline"?"联网后自动继续":""};
+        await put(d,next);if(token===epoch){tasks.set(key,next);W.JMDoctor?.log("download",action)}
+      }
+    });
+    refresh();kick();
+  }
+  function kick(){
+    if(running||W.navigator?.onLine===false||!cfg.hostReady)return;
+    const t=[...tasks.values()].find(x=>x.state==="queue");if(!t)return;
+    const job=new AbortController(),token=epoch;
+    running=job;current=t.key;
+    const save=async(patch,blob,index,removeBad=false)=>locked(async()=>{
+      check(job.signal);
+      const d=await db(),prev=tasks.get(t.key);if(!prev||token!==epoch)stop();
+      const next={...prev,...patch};
+      if(blob){next.done++;next.bytes+=blob.size}
+      await transaction(d,["tasks","pages"],true,(s,p)=>{
+        if(removeBad)for(const n of removeBad)p.delete(t.key+"/"+n);
+        if(blob)p.put(blob,t.key+"/"+index);
+        s.put(next,next.key);
+      });
+      if(token===epoch){tasks.set(next.key,next);refresh()}
+    });
+    (async()=>{
+      await save({state:"run",error:""});
+      const m=await fetchChapter(t,job.signal),count=m.pages.length;
+      if(t.done&&!compatible(t,m))throw Error("change");
+      const d=await db();
+      const found=new Set(await transaction(d,["pages"],false,p=>p.getAllKeys(range(t.key))));
+      const repair=t.count>0&&t.done===t.count;
+      let done=0,size=0,bad=[];
+      for(let i=0;i<count;i++){
+        const k=t.key+"/"+i;
+        if(!found.has(k))continue;
+        check(job.signal);
+        const blob=await get(d,"pages",k);
+        if(repair)try{await validated(blob,job.signal)}catch{check(job.signal);bad.push(i);found.delete(k);continue}
+        done++;size+=blob.size;
+      }
+      await save({count,done,bytes:size,files:m.pages.map(p=>p.file),names:m.pages.map(p=>p.render),scramble:m.scramble},null,0,bad);
+      for(let i=0;i<count;i++){
+        check(job.signal);
+        if(found.has(t.key+"/"+i))continue;
+        const blob=await pageBlob(t,m,i,job.signal);
+        try{await save({},blob,i)}
+        catch(e){
+          if(e.name!=="QuotaExceededError")throw e;
+          await locked(()=>prune(d,true));await save({},blob,i);
+        }
+      }
+      await save({state:"done"});W.JMDoctor?.log("download","done");
+    })().catch(async e=>{
+      if(job.signal.aborted||token!==epoch)return;
+      W.JMDoctor?.failure("download",e);
+      const complete=intact(tasks.get(t.key));
+      const patch=complete?{state:"done",error:"修复未完成 · "+explain(e)}:
+        W.navigator?.onLine===false?{state:"queue",error:"联网后自动继续"}:{state:"error",error:explain(e)};
+      try{await save(patch)}catch{
+        if(!job.signal.aborted&&tasks.has(t.key)){Object.assign(tasks.get(t.key),patch);refresh()}
+      }
+    }).finally(()=>{
+      if(running===job){running=null;current=null;kick()}
+    });
+  }
+  function resumeNetwork(){kick();refresh()}
+  W.addEventListener?.("online",resumeNetwork);
+  W.addEventListener?.("offline",()=>{if(current)modify(current,"offline").catch(()=>{});refresh()});
+  function readPos(k){
+    try{
+      const pos=JSON.parse(localStorage.getItem("jm.pos."+k));
+      if(!Number.isSafeInteger(pos?.p)||pos.p<0)return {};
+      return {p:pos.p,f:Number.isFinite(pos.f)?Math.max(0,Math.min(.999,pos.f)):0};
+    }catch{return {}}
+  }
+  function savePos(k,p,f){
+    if(!Number.isFinite(p)||p<0)return;
+    try{localStorage.setItem("jm.pos."+k,JSON.stringify({p:Math.floor(p),f:Math.min(.999,Math.max(0,f||0))}))}catch{}
+  }
+  function forget(k){try{localStorage.removeItem("jm.pos."+k)}catch{}}
+  let layer,screen="",dispose,redraw,oldOverflow="",returnTo=null,previousFocus,viewId=0,shelfTop=0;
+  const el=(type,label,cls)=>{const e=document.createElement(type);if(cls)e.className=cls;if(label!=null)e.textContent=label;return e};
+  function wrap(cls,...children){const box=el("div",null,cls);box.append(...children.filter(Boolean));return box}
+  function btn(title,fn,cls=""){
+    const b=el("button",title,cls);b.type="button";
+    b.onclick=async e=>{e.preventDefault();e.stopPropagation();if(b.disabled)return;
+      const id=viewId;
+      b.disabled=true;try{await fn(e)}catch(err){if(viewId===id&&err?.message!=="stopped"){W.JMDoctor?.failure(screen==="read"?"read":"shelf",err);note(explain(err))}}
+      finally{if(b.isConnected)b.disabled=!!b.atBoundary}};
+    return b;
+  }
+  function note(text){
+    const target=layer?.querySelector(".jb-note");
+    if(target){target.textContent=text;target.hidden=false}
+  }
+  function exitFull(){
+    if(document.fullscreenElement===layer)document.exitFullscreen?.().catch(()=>{});
+  }
+  function clear(){
+    viewId++;
+    if(layer&&screen==="list")shelfTop=layer.scrollTop;
+    dispose?.();dispose=null;redraw=null;returnTo=null;
+    if(layer){layer.replaceChildren();layer.className="jb";layer.scrollTop=0}
+  }
+  function dismiss(){
+    if(!layer)return false;
+    clear();exitFull();layer.remove();layer=null;screen="";shelfTop=0;
+    document.body.style.overflow=oldOverflow;previousFocus?.focus?.({preventScroll:true});return true;
+  }
+  function back(){if(!layer)return false;if(returnTo)returnTo();else dismiss();return true}
+  function view(name,title,prev){
+    if(!layer){
+      layer=el("section",null,"jb");layer.setAttribute("role","dialog");layer.setAttribute("aria-modal","true");
+      previousFocus=document.activeElement;oldOverflow=document.body.style.overflow;document.body.style.overflow="hidden";
+      document.body.append(layer);
+    }
+    clear();screen=name;returnTo=prev;layer.setAttribute("aria-label",title);
+    const ret=btn(prev?"‹ 返回":"关闭",back),bar=wrap("jb-bar",ret,el("strong",title)),msg=el("p","","jb-note");
+    msg.setAttribute("role","status");msg.hidden=true;layer.append(bar,msg);
+    ret.focus({preventScroll:true});return bar;
+  }
+  W.addEventListener?.("keydown",e=>{if(e.key==="Escape"&&layer){e.preventDefault();back()}});
+  function refresh(){redraw?.()}
+  function picker(book,album,legacy){
+    const rows=chapters(book,album),selected=new Set();
+    const bar=view("pick","下载漫画");
+    if(legacy)bar.append(btn("原站下载",()=>{dismiss();legacy()}));
+    layer.append(el("h2",clean(book.name)||"章节选择"),el("p","仅保存有权离线阅读的内容。使用当前网络，可能消耗流量。下载存放在应用内，清除应用数据或卸载会丢失。"));
+    if(!rows.length){note("暂无可下载章节，请先确认章节权限。");return}
+    const origin=viewId;
+    const area=wrap("jb-chapters"),start=btn("加入下载",async()=>{
+      const count=await add(rows.filter(r=>selected.has(r.c)));
+      if(viewId!==origin)return;
+      if(await library())note(count?"已加入 "+count+" 话，重复章节已跳过":"所选章节已在列表内");
+    },"jb-primary");
+    function update(){
+      for(const b of area.children)b.setAttribute("aria-pressed",String(selected.has(b.dataset.c)));
+      start.textContent="下载所选 · "+selected.size;start.disabled=!selected.size;
+    }
+    const choose=all=>{selected.clear();if(all)for(const r of rows)selected.add(r.c);update()};
+    for(const row of rows){
+      const b=btn(row.label,()=>{if(selected.has(row.c))selected.delete(row.c);else selected.add(row.c);update()});
+      b.dataset.c=row.c;area.append(b);
+    }
+    layer.append(wrap("jb-row jb-pick",btn("全选",()=>choose(true)),btn("清空",()=>choose(false)),start),area);
+    if(rows.length===1)selected.add(rows[0].c);update();
+  }
+  function openFromStart(){
+    let accepted=false;try{accepted=sessionStorage.getItem("state")==="true"}catch{}
+    if(accepted)return library();
+    view("gate","离线书架");
+    layer.append(el("h2","仅限年满 18 岁的用户访问"),el("p","请确认你已满 18 岁，并符合所在地的法定年龄要求。"),
+      btn("我已符合年龄要求，进入书架",()=>library(),"jb-primary"));
+  }
+  function confirmRemove(t){
+    view("delete","删除下载",()=>library());const origin=viewId;
+    layer.append(el("h2",t.title),el("p",t.label+" · "+fmt(t.bytes)+"。将删除本机该话图片和续读位置，保留线上收藏。"),
+      wrap("jb-row",btn("取消",()=>library()),btn("确认删除",async()=>{await modify(t.key,"remove");if(viewId===origin)await library()},"jb-primary")));
+  }
+  function storage(){
+    view("storage","缓存管理",()=>library());
+    function select(title,values,v,unit,apply){
+      const s=el("select");s.setAttribute("aria-label",title);
+      for(const n of values){const opt=el("option",n?n+unit:"关闭");opt.value=String(n);opt.selected=v===n;s.append(opt)}
+      s.onchange=()=>apply(Number(s.value)).catch(e=>note(explain(e)));
+      return wrap("jb-row",el("strong",title),s);
+    }
+    const show=el("p");
+    async function update(){
+      gen++;await locked(async()=>prune(await db()));
+      show.textContent="本机临时缓存 "+fmt(total(tmp))+" · 当前书架下载 "+fmt(total(tasks));
+    }
+    layer.append(show,el("p","控制增强阅读的图片缓存。过期图片在启动或写入时清理，不会自动删除已下载漫画。"),
+      select("缓存上限",[0,64,128,256,512],cacheSize," MB",n=>{localStorage.setItem("jm.temp.mb",n);cacheSize=n;return update()}),
+      select("未使用期限",[1,3,7,14,30],age," 天",n=>{localStorage.setItem("jm.temp.days",n);age=n;return update()}),
+      btn("清空临时缓存",async()=>{gen++;await locked(async()=>prune(await db(),true));await update();if(show.isConnected)note("已清空临时缓存")}));
+    return update();
+  }
+  async function library(){
+    W.JMDoctor?.log("shelf","open");
+    const bar=view("list","离线书架");
+    const summary=el("p","正在打开本机书架…"),list=wrap("jb-tasks");
+    layer.append(summary,list);
+    try{await load()}catch{W.JMDoctor?.log("storage","storage");if(list.isConnected)note("无法打开本地存储，请检查设备可用空间。");return}
+    if(!list.isConnected)return;
+    bar.append(btn("缓存管理",storage));
+    async function batch(action){
+      const keys=[...tasks.values()].filter(t=>action==="pause"?["run","queue"].includes(t.state):["error","pause"].includes(t.state)).map(t=>t.key);
+      if(action==="pause")keys.reverse();
+      for(const k of keys)await modify(k,action);
+    }
+    const actions=wrap("jb-row",btn("全部暂停",()=>batch("pause")),btn("继续未完成",()=>batch("resume")));
+    layer.insertBefore(actions,list);
+    const rows=new Map();
+    redraw=()=>{
+      summary.textContent=tasks.size?[...tasks.values()].filter(t=>t.state==="done").length+" / "+tasks.size+" 话已完成 · "+fmt(total(tasks))+
+        (W.navigator?.onLine===false?" · 离线":!cfg.hostReady?" · 等待联网":" · 下载时请保持应用在前台"):"暂无下载。打开漫画详情，点「下载」选择章节。";
+      actions.hidden=!tasks.size;
+      for(const [k,node] of rows)if(!tasks.has(k)){node.remove();rows.delete(k)}
+      for(const t of tasks.values()){
+        let node=rows.get(t.key);
+        if(!node){
+          node=wrap("jb-task");rows.set(t.key,node);list.append(node);
+        }
+        const state=t.state,complete=state==="done",stamp=[state,t.error,t.done,t.count,t.bytes].join(":");
+        if(node.dataset.stamp===stamp)continue;
+        node.dataset.stamp=stamp;
+        const description=status[state]+" · "+t.done+"/"+(t.count||"–")+" 页 · "+fmt(t.bytes)+(t.error?" · "+t.error:"");
+        // Preserve the touched button and focus as individual pages arrive.
+        if(node.dataset.state===state&&state==="run"){
+          const p=node.querySelector("progress");p.max=t.count||1;p.value=t.done;
+          p.nextElementSibling.textContent=description;continue;
+        }
+        node.dataset.state=state;
+        const p=el("progress");p.max=t.count||1;p.value=t.done;
+        const main=complete?btn("离线阅读",()=>reader(t,null,null,library),"jb-primary"):
+          ["queue","run"].includes(state)?btn("暂停",()=>modify(t.key,"pause")):
+          btn(state==="error"?"重试":"继续",()=>modify(t.key,"resume"),"jb-primary");
+        node.replaceChildren(el("strong",t.title),el("p",t.label),p,el("p",description),
+          wrap("jb-row",main,complete&&btn("修复缺页",()=>modify(t.key,"repair")),btn("删除",()=>confirmRemove(t))));
+      }
+    };
+    redraw();layer.scrollTop=shelfTop;kick();return true;
+  }
+  function modes(w,h,dual){return dual&&(w>=760||w>h)?2:1}
+  function preloads(){
+    const n=W.navigator?.connection;
+    return n?.saveData||/2g/.test(n?.effectiveType||"")?0:n?.type==="cellular"||n?.effectiveType==="3g"?1:2;
+  }
+  function pageKey(album,chapter){return owner+"/"+keyOf(id(album),id(chapter))}
+  async function nextOrigin(m,signal){
+    const ids=cfg.setting?.app_shunts;
+    if(!Array.isArray(ids))throw Error("route");
+    const old=origin(m.pages[0].url);
+    for(const key of [...new Set(ids.map(x=>String(x?.key)))].slice(0,6)){
+      check(signal);if(!/^[1-9]\d{0,5}$/.test(key))continue;
+      try{
+        const host=await net.timed(3800,signal,s=>net.imageOrigin(key,cfg.lang,s));
+        const url=origin(String(host).includes("://")||String(host).startsWith("//")?host:"https://"+host);
+        if(!url||url.origin===old.origin)continue;
+        const pages=m.pages.map(p=>{
+          const u=origin(p.url);
+          if(!u||u.origin!==old.origin||!u.pathname.startsWith("/media/")||u.search)return p;
+          return {...p,url:url.origin+u.pathname};
+        });
+        if(pages.some((p,i)=>p.url!==m.pages[i].url))return {...m,pages};
+      }catch{}
+    }
+    throw Error("route");
+  }
+  function reader(t,m,series,prev){
+    const offline=!m,count=offline?t.count:m.pages.length;
+    if(!count)return note("暂无图片");
+    W.JMDoctor?.log(offline?"book":"read","open");
+    const bar=view("read",t.label,prev),book=wrap("jb-book"),foot=wrap("jb-foot"),pos=readPos(t.key);
+    layer.classList.add("jb-reader");
+    const root=layer;
+    let p=Math.min(count-1,Math.max(0,Number(pos.p)||0)),dual=configInt("jm.dual",[0,1],1),hidden=false,urls=[],loading=false;
+    let span=modes(innerWidth,innerHeight,dual),seq=0,nextData=null,restore=pos.f||0;
+    const ctl=new AbortController(),signal=ctl.signal,pool=new Map(),follow=(series||[...tasks.values()].filter(x=>x.a===t.a&&x.state==="done").sort((x,y)=>x.sort-y.sort));
+    const idx=follow.findIndex(x=>x.c===t.c),next=idx<0?null:follow[idx+1],prior=idx>0?follow[idx-1]:null;
+    const swap=async()=>{
+      const before=m,alt=await nextOrigin(m,signal);
+      check(signal);
+      if(!alt.pages.some((v,i)=>v.url!==before.pages[i].url))throw Error("route");
+      W.JMDoctor?.log("read","route");m=alt;pool.clear();await display(p,fraction());if(!signal.aborted)note("已切换本章图片线路");
+    };
+    function getPage(i){
+      if(!pool.has(i)){
+        const job=offline?db().then(d=>get(d,"pages",t.key+"/"+i)):pageBlob(t,m,i,signal,true);
+        pool.set(i,job);
+        job.catch(()=>{if(pool.get(i)===job)pool.delete(i)});
+      }
+      return pool.get(i);
+    }
+    const fraction=()=>Math.max(0,book.scrollTop/Math.max(1,book.scrollHeight));
+    function record(){if(!loading&&!signal.aborted)savePos(t.key,p,fraction())}
+    function free(){for(const u of urls)URL.revokeObjectURL(u);urls=[]}
+    function toggle(){
+      hidden=!hidden;root.classList.toggle("jb-immersive",hidden);
+      if(!hidden)exitFull();
+      else if(root.requestFullscreen)root.requestFullscreen({navigationUI:"hide"}).catch(()=>{if(!signal.aborted&&hidden)note("系统未开放全屏，已隐藏阅读工具栏")});
+    }
+    const showMode=btn("",()=>{dual=1-dual;try{localStorage.setItem("jm.dual",String(dual))}catch{}resize();modeLabel()});
+    function modeLabel(){showMode.textContent=dual?(span===2?"双页":"横屏双页"):"单页";showMode.setAttribute("aria-pressed",String(!!dual))}
+    bar.append(showMode,btn("沉浸",toggle));
+    const slider=el("input");slider.type="range";slider.min=1;slider.max=count;slider.setAttribute("aria-label","跳转页码");
+    const marker=el("span"),lt=btn("上一页",()=>move(-1)),rt=btn("下一页",()=>move(1));
+    slider.onchange=()=>display(Number(slider.value)-1);
+    const actions=wrap("jb-row",lt,marker,rt);
+    if(!offline)actions.append(btn("换线",swap),btn("下载",async()=>{
+      const n=await add([{key:t.key,a:t.a,c:t.c,title:t.title,label:t.label,sort:t.sort}]);
+      if(!signal.aborted)note(n?"已加入离线书架":"本章已在下载列表");
+    }));
+    foot.append(slider,actions);layer.append(book,foot);
+    function nextChapter(){
+      if(!next)return null;
+      if(!nextData)nextData=fetchChapter(next,signal).catch(e=>{nextData=null;throw e});
+      return nextData;
+    }
+    async function move(direction){
+      const change=direction>0?p+span>=count:p===0;
+      if(!change)return display(Math.max(0,p+direction*span));
+      const row=direction>0?next:prior;if(!row)return;
+      const request=seq;
+      const data=offline?null:direction>0?await nextChapter():await fetchChapter(row,signal);
+      if(!signal.aborted&&request===seq)reader(row,data,series,prev);
+    }
+    function resize(){
+      const n=modes(innerWidth,innerHeight,dual);
+      if(n!==span){span=n;display(p,loading?restore:fraction())}
+      modeLabel();
+    }
+    async function display(index,offset=0){
+      if(signal.aborted||!Number.isSafeInteger(index)||index<0||index>=count)return;
+      const revision=++seq;
+      const valid=()=>!signal.aborted&&revision===seq;
+      p=index;loading=true;restore=offset;free();book.replaceChildren();book.scrollTop=0;
+      const notice=root.querySelector(".jb-note");notice.hidden=true;
+      slider.value=p+1;marker.textContent=(p+1)+(span===2&&p+1<count?"–"+(p+2):"")+" / "+count;
+      lt.textContent=p===0&&prior?"上一话":"上一页";lt.disabled=lt.atBoundary=p===0&&!prior;
+      rt.textContent=p+span>=count&&next?"下一话":"下一页";rt.disabled=rt.atBoundary=p+span>=count&&!next;
+      book.classList.toggle("jb-dual",span===2&&p+1<count);
+      for(const i of pool.keys())if(i<p-1||i>p+span+2)pool.delete(i);
+      const cells=Array.from({length:Math.min(span,count-p)},(_,j)=>{
+        const box=wrap("jb-page",el("p","正在载入第 "+(p+j+1)+" 页…"));book.append(box);return box;
+      });
+      await Promise.all(cells.map(async(box,j)=>{
+        const i=p+j;
+        try{
+          const blob=await getPage(i);if(!valid())return;
+          if(!blob)throw Error("missing");
+          const img=el("img"),url=URL.createObjectURL(blob);urls.push(url);
+          img.alt="第 "+(i+1)+" 页";img.src=url;await img.decode();if(!valid())return;
+          box.replaceChildren(img);
+          if(blob.type!=="image/gif"){
+            render(img,t.c,offline?t.scramble:m.scramble,offline?t.names[i]:m.pages[i].render);
+            if(img.nextElementSibling?.tagName==="CANVAS"){img.style.visibility="hidden";img.nextElementSibling.style.height="auto"}
+          }
+        }catch(e){
+          if(!valid())return;
+          W.JMDoctor?.failure(offline?"book":"read",e);pool.delete(i);
+          box.replaceChildren(el("p",offline?"本地图片缺失或损坏，请返回书架修复缺页":explain(e)),btn("重试",()=>display(p,restore)));
+          if(!offline)box.append(btn("切换图片线路",swap));
+        }
+      }));
+      if(!valid())return;
+      book.scrollTop=book.scrollHeight*offset;loading=false;record();
+      const n=preloads();
+      if(offline||!n||!cacheSize||document.hidden)return;
+      for(let i=p+span;i<Math.min(count,p+span+n);i++)getPage(i).catch(()=>{});
+      if(next&&n===2&&p+span>=count-1&&W.navigator?.connection?.type!=="cellular")
+        nextChapter()?.catch(()=>{});
+    }
+    const step=d=>move(d).catch(e=>{if(!signal.aborted)note(explain(e))});
+    book.onclick=e=>{
+      if(e.target.closest("button"))return;
+      const x=e.clientX/innerWidth;
+      if(x<.24)step(-1);else if(x>.76)step(1);else toggle();
+    };
+    const key=e=>{if(e.target===slider)return;if(e.key==="ArrowLeft")step(-1);if(e.key==="ArrowRight")step(1)};
+    const vol=e=>step(e.detail?.direction==="up"?-1:1);
+    let timer;
+    book.onscroll=()=>{clearTimeout(timer);timer=setTimeout(record,180)};
+    W.addEventListener("resize",resize);W.addEventListener("keydown",key);W.addEventListener("volumeKeyPressed",vol);
+    W.addEventListener("pagehide",record);
+    dispose=()=>{clearTimeout(timer);record();ctl.abort();free();pool.clear();exitFull();
+      W.removeEventListener("resize",resize);W.removeEventListener("keydown",key);W.removeEventListener("volumeKeyPressed",vol);W.removeEventListener("pagehide",record)};
+    modeLabel();display(p,restore);
+  }
+  function family(book,a){
+    const rows=chapters(book,a);
+    return rows.map(x=>({...x,key:pageKey(a,x.c)}));
+  }
+  function online(book,a,c,data){
+    try{
+      if(!id(a)||!id(c)||blocked(book)||book?.series?.some?.(x=>id(x?.id)===String(c)&&blocked(x)))throw Error("access");
+      const list=family(book,a),row=list.find(x=>x.c===String(c))||{a:id(a),c:id(c),key:pageKey(a,c),title:clean(book.name||data.name),label:clean(data.name)||"章节",sort:1};
+      const m=manifest(row,data);mainReader?.record();reader(row,m,list,null);
+    }catch(e){W.JMDoctor?.failure("read",e);view("error","增强阅读");note(explain(e))}
+  }
+  function retry(img,src){
+    if(!img?.isConnected||!src)return;
+    const attempt=Number(img.dataset.jmAttempt||0);
+    if(attempt>=2){W.JMPlus.report("image",Error("image"));return}
+    img.dataset.jmAttempt=String(attempt+1);
+    setTimeout(()=>{if(img.isConnected&&!img.naturalWidth&&img.getAttribute("src")===src)img.src=src},500*(attempt+1));
+  }
+  // Restore once the actual chapter has arrived, not on the empty loading render.
+  function usePosition(R,album,chapter,data,pages,vertical,list,slider,page,setPage){
+    const pointer=R.useRef(page);pointer.current=page;
+    R.useEffect(()=>{
+      if(!id(album)||!id(chapter)||!pages.length||String(data?.id)!==String(chapter))return;
+      const key=pageKey(album,chapter),pos=readPos(key),index=Math.max(0,Math.min(pages.length-1,Number(pos.p)||0));
+      let active=false,frame,timer,tries=0,settle;
+      const record=()=>{
+        if(!active||layer||!followInput)return;
+        if(!vertical)return savePos(key,slider.current?.swiper?.activeIndex??Math.max(0,pointer.current-1),0);
+        const bar=Math.min(76,innerHeight*.18);
+        const nodes=Array.from(document.querySelectorAll("[data-jm-index]"));
+        for(const node of nodes){
+          const r=node.getBoundingClientRect();
+          if(r.top<=bar&&r.bottom>bar&&r.height){
+            savePos(key,Number(node.dataset.jmIndex),Math.max(0,-r.top/r.height));break
+          }
+        }
+      };
+      let followInput=true;
+      const later=()=>{if(!layer)followInput=true;clearTimeout(timer);timer=setTimeout(record,220)};
+      mainReader={record:()=>{if(followInput)record();followInput=false}};
+      const interact=()=>{if(layer)return;followInput=true;active=true;clearTimeout(settle)};
+      const restore=()=>{
+        if(active)return;
+        if(++tries>100||layer){active=true;return}
+        if(!vertical){
+          const s=slider.current?.swiper;
+          if(s){s.slideTo(index,0);setPage(index+1);active=true;return}
+        }else if(list.current){
+          const node=document.querySelector('[data-jm-index="'+index+'"]');
+          if(!node||tries===1){
+            if(tries%10===1)list.current.scrollToIndex({index,align:"start",behavior:"auto"});
+          }else{
+            const r=node.getBoundingClientRect();
+            if(r.height>0&&((node.querySelector("img")?.naturalWidth||tries>70))){
+              window.scrollBy(0,r.top+r.height*(pos.f||0));setPage(index+1);
+              settle=setTimeout(interact,250);return
+            }
+          }
+        }
+        frame=requestAnimationFrame(restore);
+      };
+      if(index||pos.f)frame=requestAnimationFrame(restore);else active=true;
+      W.addEventListener("scroll",later,{passive:true});W.addEventListener("pagehide",record);
+      W.addEventListener("touchstart",interact,{passive:true});W.addEventListener("wheel",interact,{passive:true});
+      const app=()=>{if(document.hidden)record()};
+      document.addEventListener("visibilitychange",app);
+      const watchTurn=setInterval(()=>{if(!vertical)record()},600);
+      return ()=>{
+        record();mainReader=null;clearTimeout(timer);clearTimeout(settle);clearInterval(watchTurn);cancelAnimationFrame(frame);
+        W.removeEventListener("scroll",later);W.removeEventListener("pagehide",record);
+        W.removeEventListener("touchstart",interact);W.removeEventListener("wheel",interact);document.removeEventListener("visibilitychange",app);
+      };
+    },[album,chapter,data?.id,pages.length,vertical]);
+  }
+  W.JMBooks={usePosition,bind,kick,back,picker,library,openFromStart,online,preloads,retry,
+    checkStorage:async()=>transaction(await db(),["tasks","pages"],false,(t,p)=>{t.count();return p.count()}),
+    occupied:()=>!!layer,savePos,readPos,pageKey};
+})();

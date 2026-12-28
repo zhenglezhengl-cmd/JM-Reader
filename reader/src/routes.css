@@ -1,0 +1,29 @@
+
+.jm-lines{background:#fff;color:#242727;border:1px solid #e5e6de;border-radius:20px;margin:16px auto;padding:18px;text-align:left;max-width:520px;line-height:1.5;box-sizing:border-box;font-size:15px;width:calc(100% - 32px)}
+.jm-lines-inline{margin:0 auto 16px;width:100%;max-width:none}
+.jm-lines-title,.jm-lines-actions,.jm-lines-list button{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.jm-lines-title strong{font-size:18px}
+.jm-lines button{font-size:14px;min-height:42px;padding:8px 12px;border-radius:12px;cursor:pointer}
+.jm-lines-status,.jm-lines p{font-size:13px;color:#62695f;margin:6px 0 0;overflow-wrap:anywhere}
+.jm-lines-list{display:grid;gap:7px;margin:14px 0}
+.jm-lines-list button{background:#f2f3ef;color:inherit;border:1px solid transparent;text-align:left;font-variant-numeric:tabular-nums}
+.jm-lines-list button span:first-child{overflow-wrap:anywhere}
+.jm-lines-list button span:last-child{flex-shrink:0}
+.jm-lines-list button[aria-pressed=true]{border-color:#a84c20;color:#893c18;background:#fff4eb;font-weight:600}
+.jm-lines button.jm-lines-retry{background:#99421a;color:#fff;flex:1;font-weight:600}
+.jm-lines button:disabled{opacity:.7;cursor:default}
+.jm-lines button:focus-visible{outline:2px solid #be6639;outline-offset:2px}
+.jm-lines-failed{color:#a33c30}
+.jm-lines{background:var(--jm-panel);color:var(--jm-ink);border-color:var(--jm-line);border-radius:16px;padding:16px}
+.jm-lines .jm-lines-inline{padding:0;margin:14px 0;border:0}
+.jm-lines :is(.jm-lines-status,p){color:var(--jm-sub)}
+.jm-lines-title strong{font-size:21px;font-weight:780;letter-spacing:-.6px}
+.jm-lines button{min-height:46px;border-radius:10px}
+.jm-lines-list button{background:var(--jm-wash);color:var(--jm-ink);min-width:0}
+.jm-lines-list button[aria-pressed=true],.jm-lines button.jm-lines-retry{color:var(--jm-panel);background:var(--jm-ink);border-color:var(--jm-ink)}
+.jm-lines-list button[aria-pressed=true] span:first-child::before{content:"✓";margin-right:6px}
+.jm-lines-failed{color:inherit;text-decoration:underline dotted;text-underline-offset:4px}
+.jm-lines button:focus-visible{outline-color:var(--jm-ink)}
+.jm-lines button.jm-lines-mode{background:var(--jm-wash);font-size:13px;padding:6px 12px}
+.jm-lines-actions{flex-wrap:wrap}
+.jm-lines-actions button{min-width:108px}

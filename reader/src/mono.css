@@ -1,0 +1,102 @@
+/* Shared colors. Fixed dark bars always use light labels. */
+:root{
+  --jm-paper:#f8f8f8;--jm-panel:#fff;--jm-ink:#121212;--jm-sub:#595959;
+  --jm-line:#dedede;--jm-wash:#f0f0f0;--jm-soft:#eaeaea;--jm-raised:none;
+  --jm-gold:#fff;--jm-accent:var(--jm-ink);--jm-bold:var(--jm-ink);
+}
+:root.dark,.dark{
+  --jm-paper:#080808;--jm-panel:#161616;--jm-ink:#f7f7f7;--jm-sub:#bcbcbc;
+  --jm-line:#363636;--jm-wash:#252525;--jm-soft:#303030;
+  --jm-accent:var(--jm-ink);--jm-bold:var(--jm-ink);
+}
+#root .jm-wordmark,.jm-kicker{
+  display:inline-flex;align-items:center;white-space:nowrap;line-height:1;
+  font-family:system-ui,sans-serif;font-size:23px;font-weight:850;letter-spacing:-1.15px;color:white;
+}
+#root .jm-wordmark::before{
+  content:"";width:13px;height:19px;margin-right:7px;transform:skewX(-14deg);
+  border:2px solid #fff;border-top:0;border-bottom:0;background:linear-gradient(90deg,transparent 35%,#fff 35% 65%,transparent 65%);
+}
+#root header.sticky.top-safe.bg-bbk{box-shadow:0 1px #ffffff24}
+#root header.sticky.top-safe .top-bar-icon > .jm-shelf-shortcut{border-radius:50%;background:#fff;color:#111!important}
+#root .fixed.bottom-0.z-30.bg-bbk > .justify-around.bg-bbk.text-gy > .text-og > .relative{
+  background:var(--jm-ink);color:var(--jm-panel)!important;width:44px;border-radius:11px;
+}
+#root .fixed.bottom-0.z-30.bg-bbk > .justify-around.bg-bbk.text-gy > .text-og > .relative svg{color:var(--jm-panel)!important}
+#root .fixed.bottom-0.z-30.bg-bbk > .justify-around.bg-bbk.text-gy > a{min-height:48px}
+#root .text-black > .justify-around.shadow-lg.my-2.rounded-2xl{box-shadow:none!important;border-radius:14px!important}
+#root .text-black > .justify-around.shadow-lg.my-2.rounded-2xl > a > :first-child{background:var(--jm-wash);border-radius:50%}
+#root :is(.bg-og,.bg-bbk,.bg-nbk,.bg-black).text-og,#root :is(.bg-black,.bg-nbk) > .text-og,
+#root button.bg-og,#root a.bg-og,#root .bg-og.text-white,#root .bg-og > .text-og{color:#fff!important}
+#root .bg-og:is(button,a){background:#131313!important;border:1px solid #ffffff38}
+#root .jm-shelf .pb-48>button.bg-og{background:var(--jm-bold)!important;color:var(--jm-panel)!important}
+#root .jm-account > .sticky.h-14 :is(h1,h2,button){color:#fff!important}
+#root .jm-reading button[data-tab].text-og{color:var(--jm-ink)!important}
+#root :is(.jm-folder,.jm-shelf,.jm-lines,.jm-folders-page,.jm-reading){accent-color:var(--jm-ink)}
+#root .jm-search input::placeholder{color:var(--jm-sub);opacity:1}
+#root .jm-search:focus-within{box-shadow:inset 0 0 0 2px var(--jm-ink)}
+/* Compact shelf with line-art books. */
+.jm-hero{padding:14px 16px 15px;min-height:110px;border-radius:15px;box-shadow:inset 0 0 0 1px #ffffff20}
+.jm-hero .jm-kicker{font-size:14px;font-weight:730;letter-spacing:-.4px;color:#cdcdcd;margin-bottom:5px}
+.jm-heading{width:calc(100% - 124px)}
+.jm-bookplate{position:absolute;width:99px;height:auto;right:33px;bottom:11px;color:#eee;pointer-events:none;z-index:-1}
+.jm-count{flex-wrap:wrap;gap:2px 6px}
+.jm-count b{color:white;font-size:32px;line-height:1.1;letter-spacing:-1px;overflow-wrap:anywhere;white-space:normal}
+.jm-count .jm-limit,.jm-caption span{color:#c9c9c9}
+.jm-caption{color:#fff;margin-top:6px}
+.jm-refresh{width:44px;height:44px;top:0;right:0;color:#fff}
+.jm-refresh:focus-visible{outline-color:white!important;outline-offset:-5px!important}
+.jm-folders{margin:8px 0}
+.jm-scroller button{border-radius:30px;min-height:40px}
+.jm-plus,.jm-manage{min-height:44px;min-width:40px}
+.jm-plus svg{background:var(--jm-wash);padding:5px;width:30px;height:30px}
+.jm-search,.jm-icon{height:44px;border-radius:11px}
+.jm-icon{width:44px}
+.jm-filters{flex-wrap:wrap;gap:2px;margin:6px 0;border-bottom:1px solid var(--jm-line)}
+.jm-modes{gap:0}
+.jm-modes button,.jm-order select{height:44px}
+.jm-modes button{position:relative;padding:0 clamp(7px,2.6vw,15px)}
+.jm-modes button[aria-pressed=true]{background:transparent;color:var(--jm-ink)}
+.jm-modes button[aria-pressed=true]::after{
+  content:"";position:absolute;height:3px;bottom:0;left:24%;right:24%;background:currentColor;border-radius:3px;
+}
+.jm-order{margin-left:auto;color:var(--jm-ink)}
+.jm-summary{gap:8px;overflow-wrap:anywhere}
+.jm-summary button{min-height:42px;flex:none;font-weight:650}
+.jm-summary.jm-error{border-left:3px solid var(--jm-ink);border-radius:5px}
+.jm-summary.jm-error button{text-decoration:underline;text-underline-offset:3px}
+.jm-shelf .jm-results>div{border-radius:13px!important}
+.jm-shelf .jm-results .mt-auto button{min-height:40px;border-radius:9px!important}
+.jm-shelf .jm-results .mt-auto button:first-child{background:var(--jm-ink)!important;color:var(--jm-panel)!important}
+.jm-shelf .jm-results span.absolute.border-og{background:#fff!important;color:#111!important;border:2px solid #111!important;box-shadow:0 0 0 1px #fff}
+.jm-shelf .jm-results span.absolute.border-og.bg-og{color:#fff!important;background:#111!important}
+.jm-pin{width:39px;height:40px;box-shadow:0 0 0 1px #ffffff55}
+.jm-pin[aria-pressed=true]{box-shadow:0 0 0 1px #1113}
+.jm-batch>div{flex-wrap:wrap}
+.jm-batch button{min-height:44px}
+@media(max-width:365px){
+  #root .jm-wordmark{font-size:20px}
+  #root .jm-wordmark::before{display:none}
+  .jm-bookplate{width:78px;right:25px}
+  .jm-heading{width:calc(100% - 89px)}
+  .jm-modes button{padding:0 7px}
+  .jm-hero{padding-inline:13px}
+  .jm-order select{font-size:12px}
+  .jm-findrow .jm-icon{width:41px}
+  .jm-count b{font-size:29px}
+}
+@media(max-width:315px){
+  .jm-bookplate{display:none}
+  .jm-heading{width:calc(100% - 30px)}
+  .jm-shelf.jm-grid .jm-results .mt-auto{flex-wrap:wrap}
+  .jm-shelf.jm-grid .jm-results .mt-auto button{min-width:100%}
+}
+@media(min-width:600px){
+  .jm-hero{padding-inline:24px}
+  .jm-count b{font-size:36px}
+  .jm-bookplate{right:59px;width:130px}
+  .jm-heading{width:calc(100% - 185px)}
+}
+@media(prefers-reduced-motion:reduce){
+  .jm-shelf button:active,.jm-controls button:active,.jm-pin:active{transform:none}
+}

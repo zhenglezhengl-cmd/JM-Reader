@@ -1,0 +1,102 @@
+// Unit and transaction tests for the JS from the APK, using an in-memory IDB fixture.
+'use strict';
+const fs=require("fs"),assert=require("node:assert/strict"),vm=require("vm"),path=require("path");
+let src=fs.readFileSync(path.join(process.argv[2],"jm-shelf.js"),"utf8").split("// Local chapter store.")[1];
+src=src.slice(src.indexOf("(()=>{")).replace('W.JMBooks={usePosition','W.JMBooks={chapters,manifest,compatible,modes,add,modify,load,validated,bytes,remember,prune,nextOrigin,db,cached,viewTasks:()=>[...tasks.values()],viewTemp:()=>[...tmp.values()],usePosition');
+let count=0;
+function pass(s){count++;console.log("PASS 离线 / "+s)}
+const stores={tasks:new Map,pages:new Map,index:new Map,temp:new Map};
+let quota=false,delay=false,requested=[],denied=false,version="v",broken=false;
+const delayMs=n=>new Promise(r=>setTimeout(r,n));
+const wait=async fn=>{for(let i=0;i<300;i++){if(fn())return;await delayMs(4)}throw Error("timeout: "+fn)};
+const fixture={transaction(names){
+ const staged=Object.fromEntries(names.map(n=>[n,new Map(stores[n])]));
+ const matches=(m,r)=>[...m.keys()].filter(k=>k>=r.lo&&k<=r.hi);
+ const tx={abort(){this.error=Error("abort")},objectStore(n){
+  const m=staged[n];return {get:k=>({result:structuredClone(m.get(k))}),getAll:()=>({result:structuredClone([...m.values()])}),
+   getAllKeys:r=>({result:matches(m,r)}),delete:k=>typeof k==="string"?m.delete(k):matches(m,k).forEach(x=>m.delete(x)),
+   add(v,k){assert(!m.has(k));this.put(v,k)},put(v,k){if(quota&&n==="pages")tx.error=new DOMException("quota","QuotaExceededError");m.set(k,structuredClone(v))}
+  }
+ }};
+ setImmediate(()=>{if(tx.error)tx.onabort();else {Object.assign(stores,staged);tx.oncomplete()}});return tx
+}};
+const indexedDB={open(){const req={result:fixture};setImmediate(()=>req.onsuccess());return req}};
+const pic=new Blob(["GIF89a","unit-test"]);
+const data=(c="13")=>({id:c,scramble_id:"0",images:Array.from({length:4},(_,i)=>({page:i+1,image:"https://cdn.example.org/media/photos/"+c+"/"+version+i+".webp?token=secret"}))});
+const client={async fetchGet(url,params,cb){assert.equal(url,"comic_read");cb(denied?{code:403}:{code:200,data:data(params.id)})}};
+const cfg={logined:true,memberInfo:{uid:8},setting:{app_shunts:[{key:"1"}]},hostReady:true};
+const local=new Map;
+function boot(){
+ const listeners={};
+ const ctx={addEventListener:(k,fn)=>listeners[k]=fn,emit:k=>listeners[k](),URL,Blob,Image:class {async decode(){this.naturalWidth=22;this.naturalHeight=25}removeAttribute(){}},AbortController,atob,
+  indexedDB,IDBKeyRange:{bound:(lo,hi)=>({lo,hi})},setTimeout,clearTimeout,localStorage:{getItem:k=>local.get(k),setItem:(k,v)=>local.set(k,v),removeItem:k=>local.delete(k)},
+  JMNet:{validHost:h=>h.endsWith(".example.org"),timed:(ms,s,fn)=>fn(s),imageOrigin:async()=>"https://alt.example.org"},
+  navigator:{onLine:true,connection:{}},fetch:async(url,opt)=>{
+    requested.push(url);
+    assert.equal(opt.credentials,"omit");
+    if(delay&&url.includes("v1.webp"))await delayMs(90);
+    return new Response(broken?"invalid":pic)
+  }};
+ ctx.window=ctx;vm.runInNewContext(src,ctx);
+ ctx.JMBooks.bind(cfg,client,()=>"comic_read",()=>{});
+ return ctx;
+}
+(async()=>{
+ let ctx=boot(),p=ctx.JMBooks;await p.load();
+ const rows=p.chapters({id:"12",name:"测试",series:[{id:14,sort:2},{id:13,sort:1},{id:13},{id:15,purchased:false},{id:"bad"}]},"12");
+ assert.equal(rows.map(x=>x.c).join(","),"13,14");pass("多话按序选择，跳过重复、锁定和无效条目");
+ assert.equal(p.chapters({id:1,name:"测试"}).length,1);assert.equal(p.chapters({id:2,purchased:0}).length,0);assert.equal(p.chapters({id:3,can_download:false}).length,0);pass("单篇与不可下载作品");
+ for(const u of ["http://cdn.example.org/test","https://127.0.0.1/a","https://name:pw@cdn.example.org/a","data:image/png,1","javascript:alert(1)"])
+   assert.throws(()=>p.manifest(rows[0],{images:[{image:u}]}));
+ assert.throws(()=>p.manifest(rows[0],data("14")));assert.throws(()=>p.manifest(rows[0],{images:[]}));
+ pass("拒绝非 HTTPS、异常主机、章节错配与空响应");
+ let m=p.manifest(rows[0],data());
+ assert.equal(m.pages[0].render,"v0");assert.equal(m.pages[3].page,"4");pass("保留原图片文件编号用于绘制");
+ let ac=new AbortController();
+ await assert.rejects(p.validated(new Blob(["<html>"]),ac.signal),/decode/);
+ assert.equal((await p.validated(pic,ac.signal)).type,"image/gif");pass("拦截错误页并校验图片格式");
+ const route=await p.nextOrigin(p.manifest(rows[0],{images:[{image:"https://cdn.example.org/media/photos/1.webp"}]}),ac.signal);
+ assert.equal(route.pages[0].url,"https://alt.example.org/media/photos/1.webp");
+ await assert.rejects(p.nextOrigin(m,ac.signal),/route/);pass("只使用配置内图片线路，签名参数不跨站转发");
+ delay=true;
+ assert.equal(await p.add([rows[0],rows[0]]),1);
+ await wait(()=>requested.length>=2);
+ const t=()=>p.viewTasks()[0],key=t().key;
+ assert.equal(await p.add([rows[0]]),0);pass("重复提交只创建一个任务");
+ await p.modify(key,"pause");await delayMs(115);assert.equal(t().done,1);assert.equal(t().state,"pause");assert.equal(stores.pages.size,1);pass("暂停后迟到的响应不会写入");
+ assert(!JSON.stringify(t()).includes("secret"));pass("持久化记录不含网址和查询凭证");
+ stores.tasks.get(key).state="run";ctx=boot();p=ctx.JMBooks;await p.load();assert.equal(t().state,"pause");assert.equal(t().done,1);pass("进程中断后恢复为可继续状态");
+ version="z";await p.modify(key,"resume");await wait(()=>t().state==="error");assert.match(t().error,/变更/);pass("章节清单改变时拒绝拼接");
+ version="v";delay=false;requested=[];await p.modify(key,"resume");await wait(()=>t().state==="done");
+ assert.equal(t().done,4);assert.equal(requested.length,3);assert.equal(stores.pages.size,4);assert.equal(t().bytes,4*pic.size);pass("断点续传只补缺少的页面并核对大小");
+ requested=[];stores.pages.delete(key+"/2");stores.pages.set(key+"/1",new Blob(["bad"]));await p.modify(key,"repair");await wait(()=>t().state==="done");
+ assert.equal(requested.length,2);assert.equal(stores.pages.size,4);pass("修复缺页及损坏图片");
+ denied=true;await p.modify(key,"repair");await wait(()=>t().state==="done"&&t().error);
+ assert.match(t().error,/未完成/);assert.equal(stores.pages.size,4);denied=false;pass("修复请求失败后已完成的章节仍可离线打开");
+ local.set("jm.pos."+key,JSON.stringify({p:1.5,f:100}));assert.equal(p.readPos(key).p,undefined);
+ local.set("jm.pos."+key,JSON.stringify({p:1,f:-2}));assert.equal(p.readPos(key).f,0);pass("忽略损坏的续读页码并限制偏移量");
+ await p.remember("test",pic,0);assert.equal((await p.cached("test")).size,pic.size);await p.prune(await p.db(),true);assert.equal(stores.temp.size,0);assert.equal(stores.pages.size,4);pass("清理缓存不触碰手动下载");
+ await p.remember("expired",pic,0);p.viewTemp()[0].at=0;await p.prune(await p.db());assert(!stores.temp.size);pass("超过保留期限自动清理");
+ p.bind({...cfg,memberInfo:{uid:9}},client,()=>"comic_read",()=>{});await p.load();assert.equal(p.viewTasks().length,0);
+ p.bind(cfg,client,()=>"comic_read",()=>{});await p.load();assert.equal(t().state,"done");pass("不同账号的离线书架隔离");
+ p.savePos(key,3,.25);assert.equal(p.readPos(key).f,.25);await p.modify(key,"remove");assert.equal(stores.pages.size,0);assert.equal(stores.tasks.size,0);assert.equal(p.readPos(key).p,undefined);pass("删除清理对应页面和续读位置");
+ quota=true;await p.add(rows.slice(0,1));await wait(()=>t().state==="error");assert.match(t().error,/空间/);assert.equal(t().done,0);assert(!stores.pages.size);pass("配额失败时页面和进度一同回滚");
+ quota=false;denied=true;requested=[];await p.modify(key,"resume");await wait(()=>t().state==="error");assert.equal(requested.length,0);pass("接口拒绝后不请求图片");
+ denied=false;delay=true;await p.modify(key,"resume");await wait(()=>requested.length>=2);await p.modify(key,"remove");await delayMs(125);assert(!stores.pages.size&&!stores.tasks.size);pass("删除正在运行的任务后没有孤立页");
+ requested=[];await p.add(rows);await wait(()=>requested.length>=2);
+ ctx.navigator.onLine=false;ctx.emit("offline");await wait(()=>t().state==="queue");
+ assert.equal(t().done,1);await p.modify(p.viewTasks()[1].key,"pause");
+ ctx.navigator.onLine=true;ctx.emit("online");delay=false;
+ await wait(()=>t().state==="done");assert.equal(p.viewTasks()[1].state,"pause");
+ assert.equal(requested.filter(u=>u.includes("v0.webp")).length,1);
+ pass("断网重连后补齐当前章节，其他手动暂停的任务不重启");
+ for(const row of p.viewTasks())await p.modify(row.key,"remove");
+ ctx.navigator.onLine=false;await p.add(rows);assert.equal(t().state,"queue");ctx.navigator.onLine=true;delay=false;p.kick();await wait(()=>p.viewTasks().every(t=>t.state==="done"));assert.equal(stores.pages.size,8);pass("离线排队、联网继续、串行批量下载");
+ assert.equal(p.modes(390,900,1),1);assert.equal(p.modes(820,1100,1),2);assert.equal(p.modes(700,400,1),2);assert.equal(p.modes(850,400,0),1);pass("竖屏单页与横屏平板双页");
+ assert.equal(p.preloads(),2);ctx.navigator.connection.type="cellular";assert.equal(p.preloads(),1);ctx.navigator.connection.saveData=true;assert.equal(p.preloads(),0);pass("省流量和慢速网络降低预加载");
+ const real=ctx.fetch;let calls=0;
+ ctx.fetch=async()=>{throw Error("cors")};
+ ctx.Capacitor={isNativePlatform:()=>true,nativePromise:async(plugin,op,args)=>{calls++;assert.equal(plugin,"CapacitorHttp");assert.equal(args.disableRedirects,true);return {status:200,data:btoa("GIF89a")}}};
+ const got=await p.bytes(m.pages[0].url,ac.signal);assert.equal(got.size,6);await assert.rejects(p.bytes("https://cdn.example.org/settings",ac.signal));assert.equal(calls,1);pass("跨域失败时仅允许图片路径使用系统请求");
+ console.log("Offline passed",count);
+})().catch(e=>{console.error(e);process.exitCode=1});
