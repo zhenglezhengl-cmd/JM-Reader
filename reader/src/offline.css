@@ -15,9 +15,13 @@
 .jb-pick{position:sticky;top:65px;background:var(--jm-paper);padding:8px 0;z-index:1}
 .jb-chapters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px}
 .jb-chapters button{text-align:left}
+.jb-chapters button:disabled{opacity:1;color:var(--jm-sub);background:var(--jm-wash)}
+.jb-chapters button span{display:block;font-size:13px;margin-top:4px;font-weight:400}
 .jb-chapters button[aria-pressed=true]::before{content:"✓ ";font-weight:800}
 .jb-task{padding:14px 16px 6px;margin:12px 0;border-radius:16px;background:var(--jm-panel);border:1px solid var(--jm-line)}
 .jb-task progress{display:block;width:100%;height:7px;accent-color:var(--jm-ink)}
+.jb-task progress::-webkit-progress-bar{background:var(--jm-wash);border-radius:4px}
+.jb-task progress::-webkit-progress-value{background:var(--jm-ink);border-radius:4px}
 .jb-task .jb-row button:first-child{margin:0 auto 0 0}
 .jb-task strong{font-size:17px}
 .jb-reader{background:#080808;color:#fff;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);display:flex;flex-direction:column;overflow:hidden}
@@ -33,3 +37,12 @@
 .jb-foot .jb-row{justify-content:center;margin:0;gap:5px;font-size:13px}
 .jb-immersive .jb-bar,.jb-immersive .jb-foot{display:none}
 @media(max-width:380px){.jb-reader button{font-size:13px;padding:6px 7px}.jb-reader .jb-row{gap:4px}.jb-foot{padding:3px}.jb .jb-row button{padding:7px}}
+.jb-filter,.jb-resume{display:flex;align-items:center;gap:10px;margin:12px 0}
+.jb-filter input{flex:1;min-width:0;height:44px;padding:0 12px;background:var(--jm-panel);color:var(--jm-ink);font:inherit;border:1px solid var(--jm-line);border-radius:12px}
+.jb-filter input::placeholder{color:var(--jm-sub)}
+.jb-filter select{max-width:45%}
+.jb-resume{padding:14px 16px;border-radius:16px;background:var(--jm-wash)}
+.jb-resume>div{min-width:0;flex:1}
+.jb-resume strong,.jb-resume p{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.jb-resume p{margin:2px 0 0}
+.jb-results{justify-content:space-between;font-size:14px;color:var(--jm-sub)}

@@ -7,7 +7,8 @@ def check_ui(old,z,label):
     def read(path):
         return z.read('assets/public/'+path).decode()
     manifest=json.loads(read('manifest.json'))
-    assert manifest['name']==manifest['short_name']==json.loads(z.read('assets/capacitor.config.json'))['appName']==label=='JMComic'
+    assert manifest['name']==manifest['short_name']==json.loads(z.read('assets/capacitor.config.json'))['appName']==label
+    assert label==('JMComic 预览' if json.loads(z.read('assets/capacitor.config.json'))['appId']=='app.local.jmreader.trial' else 'JMComic')
     assert '<title>'+label+'</title>' in read('index.html')
     print('PASS Capacitor 名称、网页标题与清单名称一致')
     headers=[z.read(p) for p in z.namelist() if p.endswith('.js') and b'jm-shelf-shortcut' in z.read(p)]

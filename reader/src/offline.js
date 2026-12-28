@@ -10,7 +10,7 @@
   function check(signal){if(signal?.aborted)stop()}
   function keyOf(a,c){return a+"/"+c}
   function chapters(book,album){
-    const a=id(album||book.id);
+    const a=id(album||book?.id);
     if(!a||!book||blocked(book)||book.id!=null&&id(book.id)!==a)return [];
     const series=Array.isArray(book.series)&&book.series.length?book.series:[book];
     const seen=new Set(),out=[];
@@ -328,7 +328,14 @@
     if(!Number.isFinite(p)||p<0)return;
     try{localStorage.setItem("jm.pos."+k,JSON.stringify({p:Math.floor(p),f:Math.min(.999,Math.max(0,f||0))}))}catch{}
   }
-  function forget(k){try{localStorage.removeItem("jm.pos."+k)}catch{}}
+  const lastKey=()=>"jm.last.offline."+owner;
+  function lastRead(){try{return localStorage.getItem(lastKey())}catch{return null}}
+  function forget(k){
+    try{
+      localStorage.removeItem("jm.pos."+k);
+      if(lastRead()===k)localStorage.removeItem(lastKey());
+    }catch{}
+  }
   let layer,screen="",dispose,redraw,oldOverflow="",returnTo=null,previousFocus,viewId=0,shelfTop=0;
   const el=(type,label,cls)=>{const e=document.createElement(type);if(cls)e.className=cls;if(label!=null)e.textContent=label;return e};
   function wrap(cls,...children){const box=el("div",null,cls);box.append(...children.filter(Boolean));return box}
@@ -355,7 +362,7 @@
   }
   function dismiss(){
     if(!layer)return false;
-    clear();exitFull();layer.remove();layer=null;screen="";shelfTop=0;
+    clear();exitFull();layer.remove();layer=null;screen="";shelfTop=0;shelfQuery="";shelfMode="all";
     document.body.style.overflow=oldOverflow;previousFocus?.focus?.({preventScroll:true});return true;
   }
   function back(){if(!layer)return false;if(returnTo)returnTo();else dismiss();return true}
@@ -372,29 +379,50 @@
   }
   W.addEventListener?.("keydown",e=>{if(e.key==="Escape"&&layer){e.preventDefault();back()}});
   function refresh(){redraw?.()}
-  function picker(book,album,legacy){
+  async function picker(book,album,legacy){
     const rows=chapters(book,album),selected=new Set();
     const bar=view("pick","下载漫画");
     if(legacy)bar.append(btn("原站下载",()=>{dismiss();legacy()}));
-    layer.append(el("h2",clean(book.name)||"章节选择"),el("p","仅保存有权离线阅读的内容。使用当前网络，可能消耗流量。下载存放在应用内，清除应用数据或卸载会丢失。"));
+    layer.append(el("h2",clean(book?.name)||"章节选择"),el("p","仅下载有权离线阅读的内容。下载会使用当前网络，卸载或清除应用数据会丢失下载。"));
     if(!rows.length){note("暂无可下载章节，请先确认章节权限。");return}
     const origin=viewId;
+    note("正在检查离线书架…");
+    try{await load()}catch{
+      if(viewId===origin)note("无法打开离线书架，请检查设备可用空间。");
+      return;
+    }
+    if(viewId!==origin)return;
+    if(owner==="pending"){note("正在确认账号，请稍后重新打开下载页。");return}
+    const available=rows.filter(row=>!tasks.has(owner+"/"+row.key));
+    const existing=rows.length-available.length;
+    if(existing){
+      note(existing+" 话已在书架，无需重复添加。");
+      layer.append(btn("查看离线书架",library));
+    }else layer.querySelector(".jb-note").hidden=true;
     const area=wrap("jb-chapters"),start=btn("加入下载",async()=>{
-      const count=await add(rows.filter(r=>selected.has(r.c)));
+      const count=await add(available.filter(r=>selected.has(r.c)));
       if(viewId!==origin)return;
       if(await library())note(count?"已加入 "+count+" 话，重复章节已跳过":"所选章节已在列表内");
     },"jb-primary");
     function update(){
-      for(const b of area.children)b.setAttribute("aria-pressed",String(selected.has(b.dataset.c)));
+      for(const b of area.children)if(b.dataset.c)b.setAttribute("aria-pressed",String(selected.has(b.dataset.c)));
       start.textContent="下载所选 · "+selected.size;start.disabled=!selected.size;
     }
-    const choose=all=>{selected.clear();if(all)for(const r of rows)selected.add(r.c);update()};
+    const choose=all=>{selected.clear();if(all)for(const r of available)selected.add(r.c);update()};
     for(const row of rows){
+      const task=tasks.get(owner+"/"+row.key);
+      if(task){
+        const saved=el("button",row.label);
+        saved.append(el("span",status[task.state]));
+        saved.disabled=true;area.append(saved);continue;
+      }
       const b=btn(row.label,()=>{if(selected.has(row.c))selected.delete(row.c);else selected.add(row.c);update()});
       b.dataset.c=row.c;area.append(b);
     }
-    layer.append(wrap("jb-row jb-pick",btn("全选",()=>choose(true)),btn("清空",()=>choose(false)),start),area);
-    if(rows.length===1)selected.add(rows[0].c);update();
+    if(available.length)layer.append(wrap("jb-row jb-pick",btn("全选",()=>choose(true)),btn("清空",()=>choose(false)),start));
+    layer.append(area);
+    if(available.length===1)selected.add(available[0].c);
+    update();
   }
   function openFromStart(){
     let accepted=false;try{accepted=sessionStorage.getItem("state")==="true"}catch{}
@@ -427,32 +455,104 @@
       btn("清空临时缓存",async()=>{gen++;await locked(async()=>prune(await db(),true));await update();if(show.isConnected)note("已清空临时缓存")}));
     return update();
   }
+  let shelfQuery="",shelfMode="all";
+  const normalize=s=>s.normalize("NFKC").trim().toLowerCase();
   async function library(){
     W.JMDoctor?.log("shelf","open");
     const bar=view("list","离线书架");
     const summary=el("p","正在打开本机书架…"),list=wrap("jb-tasks");
     layer.append(summary,list);
-    try{await load()}catch{W.JMDoctor?.log("storage","storage");if(list.isConnected)note("无法打开本地存储，请检查设备可用空间。");return}
+    try{await load()}catch{
+      W.JMDoctor?.log("storage","storage");
+      if(list.isConnected){
+        summary.textContent="无法打开本地存储，请检查设备可用空间。";
+        layer.append(btn("重试",library));
+      }
+      return;
+    }
     if(!list.isConnected)return;
     bar.append(btn("缓存管理",storage));
-    async function batch(action){
-      const keys=[...tasks.values()].filter(t=>action==="pause"?["run","queue"].includes(t.state):["error","pause"].includes(t.state)).map(t=>t.key);
-      if(action==="pause")keys.reverse();
-      for(const k of keys)await modify(k,action);
+    const search=el("input");
+    search.type="search";search.placeholder="搜书名、章节或编号";search.value=shelfQuery;
+    search.setAttribute("aria-label","搜索离线书架");
+    const mode=el("select");
+    mode.setAttribute("aria-label","下载状态");
+    for(const [value,text] of [["all","全部"],["ready","可阅读"],["pending","未完成"]]){
+      const option=el("option",text);option.value=value;mode.append(option);
     }
-    const actions=wrap("jb-row",btn("全部暂停",()=>batch("pause")),btn("继续未完成",()=>batch("resume")));
-    layer.insertBefore(actions,list);
-    const rows=new Map();
-    redraw=()=>{
-      summary.textContent=tasks.size?[...tasks.values()].filter(t=>t.state==="done").length+" / "+tasks.size+" 话已完成 · "+fmt(total(tasks))+
-        (W.navigator?.onLine===false?" · 离线":!cfg.hostReady?" · 等待联网":" · 下载时请保持应用在前台"):"暂无下载。打开漫画详情，点「下载」选择章节。";
-      actions.hidden=!tasks.size;
-      for(const [k,node] of rows)if(!tasks.has(k)){node.remove();rows.delete(k)}
-      for(const t of tasks.values()){
-        let node=rows.get(t.key);
-        if(!node){
-          node=wrap("jb-task");rows.set(t.key,node);list.append(node);
+    mode.value=shelfMode;
+    const filters=wrap("jb-filter",search,mode);
+    function filter(){
+      shelfQuery=search.value;shelfMode=mode.value;refresh();
+    }
+    search.oninput=mode.onchange=filter;
+    const reset=btn("清除筛选",()=>{search.value="";mode.value="all";filter()});
+    const result=el("span");result.setAttribute("role","status");
+    const feedback=wrap("jb-row jb-results",result,reset);
+    const recent=wrap("jb-resume"),last=tasks.get(lastRead());
+    const pos=last&&readPos(last.key);
+    if(pos?.p!=null&&pos.p<last.count){
+      const open=btn("继续阅读",()=>{
+        const task=tasks.get(last.key);
+        if(task?.state==="done")reader(task,null,null,library);
+      },"jb-primary");
+      const chapter=last.label.split(" · ")[0];
+      recent.append(wrap("",el("strong",last.title),el("p",chapter+" · 第 "+(pos.p+1)+" 页")),open);
+    }
+    const pausable=t=>t.state==="run"||t.state==="queue";
+    const resumable=t=>t.state==="pause"||t.state==="error";
+    let visible=[],batching=false;
+    async function batch(action){
+      if(batching)return;
+      const token=epoch,keys=visible.filter(action==="pause"?pausable:resumable).map(t=>t.key);
+      if(action==="pause")keys.reverse();
+      batching=true;refresh();
+      try{
+        for(const k of keys){
+          if(token!==epoch)break;
+          await modify(k,action);
         }
+      }finally{batching=false;if(list.isConnected)refresh()}
+    }
+    const pause=btn("全部暂停",()=>batch("pause")),resume=btn("继续未完成",()=>batch("resume"));
+    const actions=wrap("jb-row",pause,resume);
+    list.before(recent,filters,feedback,actions);
+    const rows=new Map(),keywords=new Map();
+    // Keep chapters together in reading order even after IndexedDB sorts IDs as strings.
+    const newest=new Map();
+    for(const t of tasks.values()){
+      newest.set(t.a,Math.max(newest.get(t.a)||0,t.created));
+      keywords.set(t.key,normalize([t.title,t.label,t.a,t.c].join(" ")));
+    }
+    const order=[...tasks.values()].sort((x,y)=>newest.get(y.a)-newest.get(x.a)||
+      x.a.localeCompare(y.a)||x.sort-y.sort).map(t=>t.key);
+    redraw=()=>{
+      const words=normalize(shelfQuery).split(/\s+/).filter(Boolean);
+      const filtered=words.length>0||shelfMode!=="all";
+      visible=order.map(k=>tasks.get(k)).filter(t=>t&&
+        (shelfMode==="all"||(shelfMode==="ready")===(t.state==="done"))&&
+        words.every(word=>keywords.get(t.key).includes(word)));
+      const shown=new Set(visible.map(t=>t.key));
+      const completed=[...tasks.values()].filter(t=>t.state==="done").length;
+      summary.textContent=tasks.size?completed+" / "+tasks.size+" 话已完成 · "+fmt(total(tasks))+
+        (W.navigator?.onLine===false?" · 离线":!cfg.hostReady?" · 等待联网":completed<tasks.size?" · 下载时请保持应用在前台":""):"暂无下载。打开漫画详情，点「下载」选择章节。";
+      filters.hidden=!tasks.size;
+      feedback.hidden=!filtered||!tasks.size;
+      result.textContent=visible.length?"找到 "+visible.length+" 话":"没有符合条件的章节";
+      recent.hidden=filtered||!recent.childElementCount||tasks.get(last?.key)?.state!=="done";
+      pause.hidden=!visible.some(pausable);resume.hidden=!visible.some(resumable);
+      pause.disabled=resume.disabled=batching;
+      pause.textContent=filtered?"暂停筛选结果":"全部暂停";
+      resume.textContent=filtered?"继续筛选结果":"继续未完成";
+      actions.hidden=pause.hidden&&resume.hidden;
+      for(const k of order){
+        const t=tasks.get(k);
+        let node=rows.get(k);
+        if(!node){
+          node=wrap("jb-task");rows.set(k,node);list.append(node);
+        }
+        node.hidden=!shown.has(k);
+        if(node.hidden)continue;
         const state=t.state,complete=state==="done",stamp=[state,t.error,t.done,t.count,t.bytes].join(":");
         if(node.dataset.stamp===stamp)continue;
         node.dataset.stamp=stamp;
@@ -463,7 +563,8 @@
           p.nextElementSibling.textContent=description;continue;
         }
         node.dataset.state=state;
-        const p=el("progress");p.max=t.count||1;p.value=t.done;
+        const p=el("progress");p.max=t.count||1;p.value=t.done;p.hidden=complete;
+        p.setAttribute("aria-label",t.title+" "+t.label+" 下载进度");
         const main=complete?btn("离线阅读",()=>reader(t,null,null,library),"jb-primary"):
           ["queue","run"].includes(state)?btn("暂停",()=>modify(t.key,"pause")):
           btn(state==="error"?"重试":"继续",()=>modify(t.key,"resume"),"jb-primary");
@@ -506,7 +607,7 @@
     const bar=view("read",t.label,prev),book=wrap("jb-book"),foot=wrap("jb-foot"),pos=readPos(t.key);
     layer.classList.add("jb-reader");
     const root=layer;
-    let p=Math.min(count-1,Math.max(0,Number(pos.p)||0)),dual=configInt("jm.dual",[0,1],1),hidden=false,urls=[],loading=false;
+    let p=Math.min(count-1,Math.max(0,Number(pos.p)||0)),dual=configInt("jm.dual",[0,1],1),hidden=false,urls=[],readable=false;
     let span=modes(innerWidth,innerHeight,dual),seq=0,nextData=null,restore=pos.f||0;
     const ctl=new AbortController(),signal=ctl.signal,pool=new Map(),follow=(series||[...tasks.values()].filter(x=>x.a===t.a&&x.state==="done").sort((x,y)=>x.sort-y.sort));
     const idx=follow.findIndex(x=>x.c===t.c),next=idx<0?null:follow[idx+1],prior=idx>0?follow[idx-1]:null;
@@ -514,7 +615,7 @@
       const before=m,alt=await nextOrigin(m,signal);
       check(signal);
       if(!alt.pages.some((v,i)=>v.url!==before.pages[i].url))throw Error("route");
-      W.JMDoctor?.log("read","route");m=alt;pool.clear();await display(p,fraction());if(!signal.aborted)note("已切换本章图片线路");
+      W.JMDoctor?.log("read","route");m=alt;pool.clear();await display(p,readable?fraction():restore);if(!signal.aborted)note("已切换本章图片线路");
     };
     function getPage(i){
       if(!pool.has(i)){
@@ -525,7 +626,8 @@
       return pool.get(i);
     }
     const fraction=()=>Math.max(0,book.scrollTop/Math.max(1,book.scrollHeight));
-    function record(){if(!loading&&!signal.aborted)savePos(t.key,p,fraction())}
+    // Never bookmark a loading placeholder, an error message or a partial spread.
+    function record(){if(readable&&!signal.aborted)savePos(t.key,p,fraction())}
     function free(){for(const u of urls)URL.revokeObjectURL(u);urls=[]}
     function toggle(){
       hidden=!hidden;root.classList.toggle("jb-immersive",hidden);
@@ -559,14 +661,16 @@
     }
     function resize(){
       const n=modes(innerWidth,innerHeight,dual);
-      if(n!==span){span=n;display(p,loading?restore:fraction())}
+      if(n!==span){span=n;display(p,readable?fraction():restore)}
       modeLabel();
     }
     async function display(index,offset=0){
       if(signal.aborted||!Number.isSafeInteger(index)||index<0||index>=count)return;
       const revision=++seq;
       const valid=()=>!signal.aborted&&revision===seq;
-      p=index;loading=true;restore=offset;free();book.replaceChildren();book.scrollTop=0;
+      record();
+      readable=false;
+      p=index;restore=offset;free();book.replaceChildren();book.scrollTop=0;
       const notice=root.querySelector(".jb-note");notice.hidden=true;
       slider.value=p+1;marker.textContent=(p+1)+(span===2&&p+1<count?"–"+(p+2):"")+" / "+count;
       lt.textContent=p===0&&prior?"上一话":"上一页";lt.disabled=lt.atBoundary=p===0&&!prior;
@@ -576,7 +680,7 @@
       const cells=Array.from({length:Math.min(span,count-p)},(_,j)=>{
         const box=wrap("jb-page",el("p","正在载入第 "+(p+j+1)+" 页…"));book.append(box);return box;
       });
-      await Promise.all(cells.map(async(box,j)=>{
+      const results=await Promise.all(cells.map(async(box,j)=>{
         const i=p+j;
         try{
           const blob=await getPage(i);if(!valid())return;
@@ -588,6 +692,7 @@
             render(img,t.c,offline?t.scramble:m.scramble,offline?t.names[i]:m.pages[i].render);
             if(img.nextElementSibling?.tagName==="CANVAS"){img.style.visibility="hidden";img.nextElementSibling.style.height="auto"}
           }
+          return true;
         }catch(e){
           if(!valid())return;
           W.JMDoctor?.failure(offline?"book":"read",e);pool.delete(i);
@@ -595,8 +700,11 @@
           if(!offline)box.append(btn("切换图片线路",swap));
         }
       }));
-      if(!valid())return;
-      book.scrollTop=book.scrollHeight*offset;loading=false;record();
+      if(!valid()||!results.every(Boolean))return;
+      book.scrollTop=book.scrollHeight*offset;readable=true;record();
+      if(tasks.get(t.key)?.state==="done"&&lastRead()!==t.key){
+        try{localStorage.setItem(lastKey(),t.key)}catch{}
+      }
       const n=preloads();
       if(offline||!n||!cacheSize||document.hidden)return;
       for(let i=p+span;i<Math.min(count,p+span+n);i++)getPage(i).catch(()=>{});
@@ -614,8 +722,11 @@
     let timer;
     book.onscroll=()=>{clearTimeout(timer);timer=setTimeout(record,180)};
     W.addEventListener("resize",resize);W.addEventListener("keydown",key);W.addEventListener("volumeKeyPressed",vol);
+    const onVisibility=()=>{if(document.hidden)record()};
+    document.addEventListener("visibilitychange",onVisibility);
     W.addEventListener("pagehide",record);
     dispose=()=>{clearTimeout(timer);record();ctl.abort();free();pool.clear();exitFull();
+      document.removeEventListener("visibilitychange",onVisibility);
       W.removeEventListener("resize",resize);W.removeEventListener("keydown",key);W.removeEventListener("volumeKeyPressed",vol);W.removeEventListener("pagehide",record)};
     modeLabel();display(p,restore);
   }

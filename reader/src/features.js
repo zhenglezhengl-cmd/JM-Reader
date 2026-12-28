@@ -1,4 +1,4 @@
-/* JMComic 2.2.1. Use the app's own search and daily endpoints. */
+/* JMComic 2.2.2. Use the app's own search and daily endpoints. */
 (()=>{
   "use strict";
   const cfgKey="jm.discovery.v1", observers=new Set(), tags=new Map();

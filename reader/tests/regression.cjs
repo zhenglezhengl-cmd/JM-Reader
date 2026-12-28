@@ -27,6 +27,26 @@ async function suite(k) {
  const readKey=k==='comic'?'read':'novelRead';
  const filterKey=k+'FavoriteFilter';
  const field=k==='comic'?'aid':'nid';
+ await run('返回详情来源页时恢复搜索、筛选和标题排序',async()=>{
+   const h=instance(k);
+   h.ctx.history={state:{key:'shelf'}};
+   await h.wait();
+   change(h,'搜索已加载的收藏','测试书17');change(h,'收藏排序','name');h.click('未读');
+   h.unmount();await h.wait();
+   assert.equal(h.find('搜索已加载的收藏').value,'测试书17');
+   assert.equal(h.find('收藏排序').value,'name');assert.equal(h.find('未读')['aria-pressed'],true);
+   assert.deepEqual(Array.from(h.cards().list,b=>b.id),[17]);assert.equal(h.calls.length,1);
+   h.click('清除筛选');h.unmount();await h.wait();
+   assert.equal(h.find('搜索已加载的收藏').value,'');assert.equal(h.cards().list.length,20);
+ });
+ await run('收藏搜索不跨账号或新页面',async()=>{
+   const h=instance(k);h.ctx.history={state:{key:'shelf'}};await h.wait();
+   change(h,'搜索已加载的收藏','测试书17');
+   h.unmount();h.changeUser(8);await h.wait();
+   assert.equal(h.find('搜索已加载的收藏').value,'');
+   h.unmount();h.ctx.history.state.key='new';h.changeUser(7);await h.wait();
+   assert.equal(h.find('搜索已加载的收藏').value,'');
+ });
  await run('旧页码与空缓存',async()=>{
    const h=instance(k);h.sessionStorage.setItem(pageKey,'-8');await h.wait();
    assert.equal(last(h).page,1);assert.equal(h.cards().list.length,20);

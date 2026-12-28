@@ -4,7 +4,7 @@ from pathlib import Path
 from zipfile import ZipFile
 TESTS=Path(__file__).resolve().parent
 sys.path.insert(0,str(TESTS.parent))
-from build import ORIGINAL,TEST,LABEL,TITLE,BASE_HASH,VERSION,payload,SKIP
+from build import ORIGINAL,STABLE,PREVIEW,label_for,TITLE,BASE_HASH,VERSION,VERSION_CODE,payload
 def u32(data,pos):
     return struct.unpack_from('<I',data,pos)[0]
 def pool(b,p):
@@ -44,8 +44,9 @@ def check(base,apk):
     with ZipFile(base) as old, ZipFile(apk) as z:
         assert z.testzip() is None and len(z.namelist())==len(set(z.namelist()))
         before=manifest(old.read('AndroidManifest.xml'));after=manifest(z.read('AndroidManifest.xml'))
-        app=after[0][1]['package'];assert app in (TEST,ORIGINAL)
-        before[0][1].update(versionName=VERSION,versionCode=20201)
+        app=after[0][1]['package'];assert app in (STABLE,PREVIEW,ORIGINAL)
+        LABEL=label_for(app)
+        before[0][1].update(versionName=VERSION,versionCode=VERSION_CODE)
         assert [(tag,{k:v.replace(ORIGINAL,app) if isinstance(v,str) else v for k,v in a.items()}) for tag,a in before]==after
         assert json.loads(z.read('assets/capacitor.config.json'))['appId']==app
         assert old.read('classes.dex')==z.read('classes.dex')
@@ -55,7 +56,7 @@ def check(base,apk):
         assert len(res)==u32(res,4)
         assert pool(res,12)==[LABEL if s==TITLE else s.replace(ORIGINAL,app) for s in pool(old.read('resources.arsc'),12)]
         assert res[12+u32(res,16)+12:12+u32(res,16)+12+len(app)*2].decode('utf-16le')==app
-        expected=payload(base,app==TEST)
+        expected=payload(base,app)
         assert all(z.read(n)==v[0] for n,v in expected.items())
         aligned=0
         for info in z.infolist():

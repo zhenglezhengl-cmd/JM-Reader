@@ -17,6 +17,22 @@
   const id = book => String(book.id);
   const safeRead = (key, fallback) => {try{return JSON.parse(localStorage.getItem(key)) ?? fallback;}catch{return fallback;}};
   const safeSave = (key, data) => {try{localStorage.setItem(key,JSON.stringify(data));return true;}catch{return false;}};
+  // Keep searches only for this history entry and account. Never persist search text.
+  const searches=new Map();
+  function useFilters(R,account,kind){
+    const entry=window.history?.state?.key;
+    const key=entry&&account!=null&&account!==""?JSON.stringify([String(account),kind,entry]):null;
+    const defaults={query:"",mode:"all",alpha:false};
+    const [current,set]=R.useState(()=>({key,value:searches.get(key)||defaults}));
+    const prefs=current.key===key?current.value:searches.get(key)||defaults;
+    R.useEffect(()=>{
+      if(!key)return;
+      searches.delete(key);
+      if(prefs.query||prefs.mode!=="all"||prefs.alpha)searches.set(key,prefs);
+      if(searches.size>12)searches.delete(searches.keys().next().value);
+    },[key,prefs]);
+    return [prefs,patch=>set(prev=>({key,value:{...(prev.key===key?prev.value:prefs),...patch}}))];
+  }
   /* INCLUDE CONTROLLER */
   const organize = (books, q, mode, reading, stars, titleOrder) => {
     const tokens=norm(q).split(/\s+/).filter(Boolean);
@@ -47,7 +63,7 @@
     const folderList = controller.matches?foldersOf(data.folder_list):[];
     const account = user?.uid;
     const key=account!=null&&String(account)!==""?"jm.reader.stars.1."+kind+"."+account:"";
-    const [prefs, setPrefs] = R.useState(()=>({query:"",mode:"all",alpha:false}));
+    const [prefs,state]=useFilters(R,account,kind);
     const [layout,setLayout] = R.useState(()=>safeRead("jm.reader.layout","list")==="grid"?"grid":"list");
     const [saved,setSaved] = R.useState(()=>{const v=key?safeRead(key,[]):[];return {key,stars:new Set(Array.isArray(v)?v.map(String):[])};});
     const stars=R.useMemo(()=>{if(saved.key===key)return saved.stars;const v=key?safeRead(key,[]):[];return new Set(Array.isArray(v)?v.map(String):[]);},[saved,key]);
@@ -70,7 +86,6 @@
     },[readKey,account,edit.edit]);
     const shown=window.JMPlus.useGrid(R,items,novel);
     const books = R.useMemo(()=>organize(shown,prefs.query,prefs.mode,read,stars,prefs.alpha),[shown,prefs,read,stars]);
-    const state = v=>setPrefs(prev=>({...prev,...v}));
     const total = controller.matches?Number(data.total)||items.length:0;
     const folder=String(edit.folder_id??"");
     const isEditing=!!edit.edit;

@@ -116,7 +116,7 @@ async function suite(){
   });
   function services(h){
     const ctx=h.context,net=h.net;
-    const src=read('jm-shelf.js').split('// JMComic 2.2.1. Keep diagnostic')[1];
+    const src=read('jm-shelf.js').split('// JMComic 2.2.2. Keep diagnostic')[1];
     vm.runInContext(src.slice(src.indexOf('(()=>{')).replace('Object.assign(plus,{','Object.assign(plus,{release,check,summary,testImages,state:()=>({imageText,download,updateText}),'),ctx);
     const p=ctx.JMPlus,images=[];
     const cfg={hostReady:true,host:net.snapshot().active,imgSource:'1',app_img_shunt:'1',lang:'TW',setting:{img_host:'https://slow.example.org',app_shunts:[{key:0},{key:1},{key:2},{key:3},{key:2}]}};
@@ -155,23 +155,23 @@ async function suite(){
     const start=h.now();await h.wait(x.p.testImages());assert.ok(h.now()-start<=6800);
     assert.equal(x.current(),'1');assert.match(x.p.state().imageText,/保留/);await h.wait(h.request());
   });
-  const versionData=(v='2.2.2')=>{
+  const versionData=(v='2.2.3')=>{
     const name='JMComic-'+v+'.apk';
     return {tag_name:'v'+v,draft:false,prerelease:false,assets:[{name,state:'uploaded',size:5300000,
       browser_download_url:'https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v'+v+'/'+name}]}
   };
   await test('GitHub 正式版按数字比较，拒绝草稿、测试版、降级和异站附件',async()=>{
     const h=simulate();await h.boot();const {p}=services(h);
-    assert.equal(p.release(versionData('2.2.1')),null);assert.equal(p.release(versionData('2.1.9')),null);
+    assert.equal(p.release(versionData('2.2.2')),null);assert.equal(p.release(versionData('2.1.9')),null);
     assert.equal(p.release(versionData('2.10.0')).version,'2.10.0');
     for(const flag of ['draft','prerelease'])assert.throws(()=>p.release({...versionData(),[flag]:true}));
     const data=versionData();data.assets[0].browser_download_url='https://bad.example.org/';assert.throws(()=>p.release(data));
-    const corrupt=versionData('2.2.1');corrupt.assets=[];assert.throws(()=>p.release(corrupt));
-    assert.throws(()=>p.release(versionData('2.2.2-beta')));
+    const corrupt=versionData('2.2.2');corrupt.assets=[];assert.throws(()=>p.release(corrupt));
+    assert.throws(()=>p.release(versionData('2.2.3-beta')));
   });
   await test('自动更新查询合并且限频，手动检查不受限，下载只指向本仓库',async()=>{
     const h=simulate();await h.boot();const {p}=services(h);
-    h.behaviour.probe=()=>({body:versionData('2.2.1')});
+    h.behaviour.probe=()=>({body:versionData('2.2.2')});
     const q=p.check();assert.equal(p.check(),q);await h.wait(q);assert.equal(p.check(),undefined);
     const r=h.records.at(-1);assert.equal(r.href,'https://api.github.com/repos/zhenglezhengl-cmd/JM-Reader/releases/latest');
     assert.equal(r.opts.credentials,'omit');h.behaviour.probe=()=>({body:versionData()});
@@ -202,7 +202,7 @@ async function suite(){
   await test('更新源全部失败时保留上次的已验证链接，不接受外部下载地址',async()=>{
     const h=simulate();await h.boot();const {p}=services(h);
     h.behaviour.probe=()=>({body:versionData()});await h.wait(p.check(true));
-    const fake=versionData('2.3.0');fake.assets[0].browser_download_url='https://bad.example.org/2.2.1.apk';
+    const fake=versionData('2.3.0');fake.assets[0].browser_download_url='https://bad.example.org/2.2.2.apk';
     h.behaviour.probe=()=>({body:fake});await h.wait(p.check(true));
     assert.equal(p.state().download,versionData().assets[0].browser_download_url);assert.match(p.state().updateText,/保留/);
   });
