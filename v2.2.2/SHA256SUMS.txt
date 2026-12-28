@@ -1,0 +1,3 @@
+109c43e75075b327b030038ba6da9c7cedfe19ec51641db04e3f8a97357fad2e  JMComic-2.2.2.apk
+5ffc2b91b7687bbf09cad45bbb195822e4d5963a62e7e07ebf39f46a57ccbcad  JMComic-2.2.2.zip
+82fcbc7bb67c682e231fef21f67fb2aed27aa4840e245f3ee5eb5e64791574db  JMComic-2.2.2-patch.zip

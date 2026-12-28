@@ -6,17 +6,23 @@
 
 <p align="center">追蹤喜歡的作者，隱藏不想看的作品。<br>以 JMComic3 為基礎的非官方 Android 漫畫閱讀器，原名 JM 閱藏。僅限成年人使用。</p>
 
+**請保留舊版。** 2.2.2 獨立安裝，桌面顯示「JMComic 2.2」。需要重新登入，舊版本機資料不會自動移轉。
+
 <p align="center">
-  <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.2.1/JMComic-2.2.1.apk"><img src="./docs/images/download-1.svg" width="288" alt="下載 Android APK · 2.2.1"></a>
+  <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.2.2/JMComic-2.2.2.apk"><img src="./docs/images/download-1.svg" width="288" alt="下載 Android APK · 2.2.2"></a>
 </p>
 
-<p align="center"><a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.2.1/JMComic-2.2.1.apk"><b>APK · 5.39 MiB</b></a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.2.1/JMComic-2.2.1.zip">備用 ZIP</a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.2.1">2.2.1 正式版</a>　·　<a href="./v2.2.1/SHA256SUMS.txt">校驗碼</a></p>
+<p align="center"><a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.2.2/JMComic-2.2.2.apk"><b>APK · 5.40 MiB</b></a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.2.2/JMComic-2.2.2.zip">備用 ZIP</a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.2.2">2.2.2 正式版</a>　·　<a href="./v2.2.2/SHA256SUMS.txt">校驗碼</a></p>
 
 <p align="center">
   <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/latest"><img src="https://img.shields.io/github/v/release/zhenglezhengl-cmd/JM-Reader?style=flat&amp;label=Release&amp;labelColor=363636&amp;color=131313" alt="Release"></a>
   <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases"><img src="https://img.shields.io/github/downloads/zhenglezhengl-cmd/JM-Reader/total?style=flat&amp;label=Assets&amp;labelColor=363636&amp;color=131313" alt="Assets"></a>
   <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/stargazers"><img src="https://img.shields.io/github/stars/zhenglezhengl-cmd/JM-Reader?style=flat&amp;label=Stars&amp;labelColor=363636&amp;color=131313" alt="Stars"></a>
 </p>
+
+## 2.2.2 · 繼續閱讀與離線書架
+
+增強閱讀和離線閱讀載入失敗時，保留上次的頁碼與頁內位置。可從離線書架繼續閱讀，依書名、章節、編號或下載狀態篩選。批次暫停和繼續只影響篩選結果。下載時全選會略過已有任務，從作品詳情返回收藏會保留搜尋詞、篩選和標題排序。
 
 ## 2.2.1 · 手機診斷中心
 
@@ -48,12 +54,12 @@
 
 ## 安裝與更新
 
-下載 APK 或解壓縮備用 ZIP，核對 SHA-256 後安裝。2.1.16、2.1.17、2.1.18、2.1.19、2.2.0 可直接覆蓋。若舊版檢查更新失敗，請手動安裝 2.2.1 以啟用備用更新清單。Fix5 及更早版本無法直接覆蓋，請先保留原有應用程式與本機資料。
+下載 APK 或解壓縮備用 ZIP，核對 SHA-256 後安裝。2.2.2 使用新套件名稱和簽章，可與舊版及預覽版共存。請勿解除安裝舊版或清除資料。下載、閱讀進度與設定仍保留在舊版。
 
-連線不穩時，請從個人中心依序測試「直連優選」和「圖片優選」。如要測試直連，請先關閉加速器。應用程式只測試現有線路，沒有新增中國大陸伺服器。2.2.1 通過 234 項離線檢查，尚未在 Android 實機或中國大陸電信網路上驗證。
+連線不穩時，請從個人中心依序測試「直連優選」和「圖片優選」。如要測試直連，請先關閉加速器。應用程式只測試現有線路，沒有新增中國大陸伺服器。2.2.2 通過 238 項離線檢查與 19 組 Chromium 測試，尚未在 Android 實機或中國大陸電信網路上驗證。
 
 歡迎點 **Star** 或到 [Issues](https://github.com/zhenglezhengl-cmd/JM-Reader/issues) 回報問題。請提供版本、網路類型及重現步驟，並遮住帳號與閱讀紀錄。Assets 統計各版本所有附件的下載次數。
 
-[最新正式版](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/latest) · [維護補丁與測試紀錄](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.2.1/JMComic-2.2.1-patch.zip) · [歷史版本及來源](./README.md)
+[最新正式版](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/latest) · [維護補丁與測試紀錄](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.2.2/JMComic-2.2.2-patch.zip) · [歷史版本及來源](./README.md)
 
 本版由 [zhenglezhengl-cmd](https://github.com/zhenglezhengl-cmd) 發布，以 Tom6814 及貢獻者維護的 [JMComic3-APK-NO-Ads](https://github.com/Tom6814/JMComic3-APK-NO-Ads/releases/tag/v2.1.15) 為基礎。[上游 MIT 授權](./UPSTREAM-LICENSE.txt) © 2026 Silver whale。

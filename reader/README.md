@@ -1,4 +1,4 @@
-# JMComic 2.2.2 预览版
+# JMComic 2.2.2 正式版
 
 从仓库的 [2.2.1 维护补丁](../v2.2.1) 提取构建脚本、源码及测试。沿用 [上游许可](UPSTREAM-LICENSE.txt) 和[原作者署名](../README.md#原作者与来源)。仅限成年人使用。
 
@@ -27,7 +27,7 @@ python3 build.py "$base" preview.apk --preview
 python3 tests/check.py "$base" preview.apk
 ```
 
-`--preview` 使用独立包名 `app.local.jmreader.trial` 和桌面名称「JMComic 预览」。安装前需签名。可与正式版共存，登录、下载和阅读进度分开保存。请保留正式版及其数据。省略该参数会生成正式包名 `app.local.jmreader.comic` 的未签名构建，覆盖安装需要原正式版证书对应的私钥。版本号为 20202。
+`--preview` 使用独立包名 `app.local.jmreader.trial` 和桌面名称「JMComic 预览」。安装前需签名。可与正式版共存，登录、下载和阅读进度分开保存。请保留正式版及其数据。省略该参数会生成正式包名 `app.local.jmreader.books` 的未签名构建，桌面显示「JMComic 2.2」。从此版本起使用新证书，不能覆盖 2.2.1 及更早版。升级时请保留旧应用，本机数据不会自动迁移。版本号为 20202。
 
 Chromium 回归使用安装包内的脚本、模拟数据和浏览器的 IndexedDB。运行前安装 playwright-core 1.54.2，并指定本机 Chromium 可执行文件。
 
@@ -38,4 +38,4 @@ python3 -m zipfile -e preview.apk "$work"
 CHROME="$(command -v google-chrome)" node tests/browser.cjs "$work/assets/public"
 ```
 
-本次预览包通过 238 项离线检查、19 组 Chromium 测试和签名、对齐校验。另用模拟更新清单验证 2.2.1 的自动和手动检查更新。尚未在 Android 真机上验证安装、登录、真实网络和后台恢复。
+本次正式包通过 238 项离线检查、19 组 Chromium 测试和签名、对齐校验。另用模拟更新清单验证 2.2.1 的自动和手动检查更新。尚未在 Android 真机上验证安装、登录、真实网络和后台恢复。
