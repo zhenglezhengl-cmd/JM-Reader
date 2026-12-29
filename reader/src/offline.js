@@ -271,7 +271,11 @@
         if(blob)p.put(blob,t.key+"/"+index);
         s.put(next,next.key);
       });
-      if(token===epoch){tasks.set(next.key,next);refresh()}
+      if(token===epoch){
+        tasks.set(next.key,next);
+        // The reader only needs chapter availability, not each downloaded page.
+        if(screen!=="read"||next.state!==prev.state)refresh();
+      }
     });
     (async()=>{
       await save({state:"run",error:""});
@@ -600,6 +604,26 @@
     }
     throw Error("route");
   }
+  // Derive neighbors before filtering by availability. A later download is not
+  // necessarily the next chapter. Keep manual selection available for gaps.
+  function offlineChapters(current,entries){
+    const rows=Array.from(entries).filter(x=>x.a===current.a)
+      .sort((a,b)=>a.sort-b.sort||a.c.localeCompare(b.c));
+    const index=rows.findIndex(x=>x.key===current.key);
+    function neighbor(step){
+      const candidate=index<0?null:rows[index+step];
+      if(!candidate)return {};
+      const expected=current.sort+step;
+      if(!Number.isSafeInteger(expected)||candidate.sort!==expected||
+          rows[index-step]?.sort===current.sort||rows[index+2*step]?.sort===expected){
+        const missing=Number.isSafeInteger(expected)&&(candidate.sort-expected)*step>0;
+        return {hint:missing?"第 "+expected+" 话未下载":"章节编号不连续，请从目录选话"};
+      }
+      if(candidate.state!=="done")return {hint:"第 "+expected+" 话"+(status[candidate.state]||"未就绪")};
+      return {task:candidate};
+    }
+    return {rows,before:neighbor(-1),after:neighbor(1)};
+  }
   function reader(t,m,series,prev){
     const offline=!m,count=offline?t.count:m.pages.length;
     if(!count)return note("暂无图片");
@@ -609,8 +633,10 @@
     const root=layer;
     let p=Math.min(count-1,Math.max(0,Number(pos.p)||0)),dual=configInt("jm.dual",[0,1],1),hidden=false,urls=[],readable=false;
     let span=modes(innerWidth,innerHeight,dual),seq=0,nextData=null,restore=pos.f||0;
-    const ctl=new AbortController(),signal=ctl.signal,pool=new Map(),follow=(series||[...tasks.values()].filter(x=>x.a===t.a&&x.state==="done").sort((x,y)=>x.sort-y.sort));
-    const idx=follow.findIndex(x=>x.c===t.c),next=idx<0?null:follow[idx+1],prior=idx>0?follow[idx-1]:null;
+    const ctl=new AbortController(),signal=ctl.signal,pool=new Map();
+    const idx=series?.findIndex(x=>x.c===t.c)??-1;
+    let next=idx<0?null:series[idx+1],prior=idx>0?series[idx-1]:null;
+    let beforeHint="",afterHint="";
     const swap=async()=>{
       const before=m,alt=await nextOrigin(m,signal);
       check(signal);
@@ -645,7 +671,45 @@
       const n=await add([{key:t.key,a:t.a,c:t.c,title:t.title,label:t.label,sort:t.sort}]);
       if(!signal.aborted)note(n?"已加入离线书架":"本章已在下载列表");
     }));
-    foot.append(slider,actions);layer.append(book,foot);
+    const hint=el("div",null,"jb-gap");hint.hidden=true;hint.setAttribute("role","status");
+    function boundaries(){
+      const first=p===0,last=p+span>=count;
+      lt.textContent=first&&prior?"上一话":"上一页";lt.disabled=lt.atBoundary=first&&!prior;
+      rt.textContent=last&&next?"下一话":"下一页";rt.disabled=rt.atBoundary=last&&!next;
+      const message=[first&&beforeHint,last&&afterHint].filter(Boolean).join(" · ");
+      if(hint.textContent!==message)hint.textContent=message;
+      hint.hidden=!message;
+    }
+    if(offline){
+      const select=el("select"),menu=el("label","目录 ▾","jb-toc");
+      select.setAttribute("aria-label","切换离线章节");
+      select.onchange=()=>{
+        if(signal.aborted)return;
+        const row=tasks.get(pageKey(t.a,select.value));
+        select.value=t.c;
+        if(row?.state==="done"&&row.a===t.a&&row.key!==t.key)reader(row,null,null,prev);
+      };
+      menu.append(select);actions.append(menu);
+      let previous=[];
+      redraw=()=>{
+        if(signal.aborted)return;
+        const {rows,before,after}=offlineChapters(t,tasks.values());
+        next=after.task;prior=before.task;
+        beforeHint=before.hint||"";afterHint=after.hint||"";
+        boundaries();
+        menu.hidden=rows.length<2;
+        if(rows.length===previous.length&&rows.every((x,i)=>x.key===previous[i].key&&x.state===previous[i].state))return;
+        const options=rows.map(x=>{
+          const current=x.key===t.key,done=x.state==="done";
+          const option=el("option",x.label+(current?" · 当前":done?"":" · "+status[x.state]));
+          option.value=x.c;option.disabled=!done;option.selected=current;return option;
+        });
+        select.replaceChildren(...options);
+        previous=rows;
+      };
+      redraw();
+    }
+    foot.append(hint,slider,actions);layer.append(book,foot);
     function nextChapter(){
       if(!next)return null;
       if(!nextData)nextData=fetchChapter(next,signal).catch(e=>{nextData=null;throw e});
@@ -654,7 +718,11 @@
     async function move(direction){
       const change=direction>0?p+span>=count:p===0;
       if(!change)return display(Math.max(0,p+direction*span));
-      const row=direction>0?next:prior;if(!row)return;
+      const row=direction>0?next:prior;
+      if(!row){
+        if(hidden&&(direction>0?afterHint:beforeHint))toggle();
+        return;
+      }
       const request=seq;
       const data=offline?null:direction>0?await nextChapter():await fetchChapter(row,signal);
       if(!signal.aborted&&request===seq)reader(row,data,series,prev);
@@ -673,8 +741,7 @@
       p=index;restore=offset;free();book.replaceChildren();book.scrollTop=0;
       const notice=root.querySelector(".jb-note");notice.hidden=true;
       slider.value=p+1;marker.textContent=(p+1)+(span===2&&p+1<count?"–"+(p+2):"")+" / "+count;
-      lt.textContent=p===0&&prior?"上一话":"上一页";lt.disabled=lt.atBoundary=p===0&&!prior;
-      rt.textContent=p+span>=count&&next?"下一话":"下一页";rt.disabled=rt.atBoundary=p+span>=count&&!next;
+      boundaries();
       book.classList.toggle("jb-dual",span===2&&p+1<count);
       for(const i of pool.keys())if(i<p-1||i>p+span+2)pool.delete(i);
       const cells=Array.from({length:Math.min(span,count-p)},(_,j)=>{
@@ -717,7 +784,7 @@
       const x=e.clientX/innerWidth;
       if(x<.24)step(-1);else if(x>.76)step(1);else toggle();
     };
-    const key=e=>{if(e.target===slider)return;if(e.key==="ArrowLeft")step(-1);if(e.key==="ArrowRight")step(1)};
+    const key=e=>{if(e.target===slider||e.target?.tagName==="SELECT")return;if(e.key==="ArrowLeft")step(-1);if(e.key==="ArrowRight")step(1)};
     const vol=e=>step(e.detail?.direction==="up"?-1:1);
     let timer;
     book.onscroll=()=>{clearTimeout(timer);timer=setTimeout(record,180)};

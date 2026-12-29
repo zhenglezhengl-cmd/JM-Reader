@@ -226,6 +226,46 @@ const root=process.argv[2],read=f=>fs.readFileSync(path.join(root,f),"utf8");
    assert.equal(await page.evaluate(()=>localStorage.getItem("jm.diagnostics.1")),null);
    await page.evaluate(()=>JMBack.perform());assert.equal(await page.locator(".jd-panel").count(),0);
    assert.deepEqual(errors,[]);console.log("PASS Browser: native bridge mock handles export and permission denial, confirmed clearing and system back");
+   await boot();
+   await page.setViewportSize({width:320,height:700});
+   await page.evaluate(async()=>{
+     JMBooks.bind({hostReady:true,logined:true,memberInfo:{uid:61}},service,()=>"comic_read",req(63751).wR);
+     window.trilogy={id:"356900",name:"Offline fixture",series:[1,2,3].map(sort=>({sort,id:String(356900+sort)}))};
+     await JMBooks.picker(trilogy,trilogy.id);
+   });
+   await click("第 1 话");await click("第 3 话");await click("下载所选 · 2");
+   await visible("2 / 2 话已完成");
+   await page.context().setOffline(true);const beforeJump=images;
+   await click("离线阅读");
+   const toc=page.getByRole("combobox",{name:"切换离线章节"});
+   const chapterTitle=page.locator(".jb-reader .jb-bar strong");
+   const onPage=async(n,c)=>{
+     await page.waitForFunction(([n,c])=>document.querySelector(".jb-reader .jb-bar strong")?.textContent==="第 "+c+" 话"&&
+       document.querySelector(".jb-page img")?.alt==="第 "+n+" 页"&&document.querySelector(".jb-page canvas"),[n,c],{timeout:5000});
+   };
+   await onPage(1,1);await click("下一页");await onPage(2,1);await click("下一页");await onPage(3,1);
+   await visible("第 2 话未下载");assert.equal(await toc.locator("option").count(),2);
+   assert(await page.getByRole("button",{name:"下一页",exact:true}).isDisabled());
+   await page.keyboard.press("ArrowRight");await page.evaluate(()=>window.dispatchEvent(new CustomEvent("volumeKeyPressed",{detail:{direction:"down"}})));
+   assert.equal(await chapterTitle.textContent(),"第 1 话");
+   assert(await page.locator(".jb-foot").evaluate(x=>x.scrollWidth<=x.clientWidth+1));
+   console.log("PASS Browser: missing offline chapters block page and hardware navigation at 320px");
+   await toc.selectOption("356903");await onPage(1,3);
+   await visible("第 2 话未下载");await page.keyboard.press("ArrowLeft");
+   assert.equal(await chapterTitle.textContent(),"第 3 话");
+   await toc.selectOption("356901");await onPage(3,1);assert.equal(images,beforeJump);
+   console.log("PASS Browser: explicit offline chapter selection restores each bookmark with no image requests");
+   await click("‹ 返回");await click("关闭");
+   await page.evaluate(()=>JMBooks.picker(trilogy,trilogy.id));await click("下载所选 · 1");
+   await visible("2 / 3 话已完成");await click("离线阅读");await onPage(3,1);
+   await visible("第 2 话等待中");assert(await toc.locator('option[value="356902"]').isDisabled());
+   await page.context().setOffline(false);
+   await page.getByRole("button",{name:"下一话",exact:true}).waitFor({timeout:8500});
+   assert.equal(await chapterTitle.textContent(),"第 1 话");
+   assert(!(await toc.locator('option[value="356902"]').isDisabled()));
+   await click("下一话");await onPage(1,2);await click("上一话");await onPage(3,1);
+   assert.deepEqual(errors,[]);
+   console.log("PASS Browser: queue completion updates the open reader without reopening or turning automatically");
  }catch(e){
    console.log('Test screen',await page.locator('body').innerText().catch(()=>""),errors);
    throw e

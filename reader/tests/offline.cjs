@@ -2,7 +2,7 @@
 'use strict';
 const fs=require("fs"),assert=require("node:assert/strict"),vm=require("vm"),path=require("path");
 let src=fs.readFileSync(path.join(process.argv[2],"jm-shelf.js"),"utf8").split("// Local chapter store.")[1];
-src=src.slice(src.indexOf("(()=>{")).replace('W.JMBooks={usePosition','W.JMBooks={chapters,manifest,compatible,modes,add,modify,load,validated,bytes,remember,prune,nextOrigin,db,cached,viewTasks:()=>[...tasks.values()],viewTemp:()=>[...tmp.values()],usePosition');
+src=src.slice(src.indexOf("(()=>{")).replace('W.JMBooks={usePosition','W.JMBooks={offlineChapters,chapters,manifest,compatible,modes,add,modify,load,validated,bytes,remember,prune,nextOrigin,db,cached,viewTasks:()=>[...tasks.values()],viewTemp:()=>[...tmp.values()],usePosition');
 let count=0;
 function pass(s){count++;console.log("PASS 离线 / "+s)}
 const stores={tasks:new Map,pages:new Map,index:new Map,temp:new Map};
@@ -98,5 +98,27 @@ function boot(){
  ctx.fetch=async()=>{throw Error("cors")};
  ctx.Capacitor={isNativePlatform:()=>true,nativePromise:async(plugin,op,args)=>{calls++;assert.equal(plugin,"CapacitorHttp");assert.equal(args.disableRedirects,true);return {status:200,data:btoa("GIF89a")}}};
  const got=await p.bytes(m.pages[0].url,ac.signal);assert.equal(got.size,6);await assert.rejects(p.bytes("https://cdn.example.org/settings",ac.signal));assert.equal(calls,1);pass("跨域失败时仅允许图片路径使用系统请求");
+ const chapter=(n,state="done",a="123")=>({a,c:String(8700+n),key:"8/"+a+"/"+(8700+n),sort:n,state});
+ const first=chapter(1),second=chapter(2),third=chapter(3),other=chapter(2,"done","999");
+ const links=(current,rows)=>p.offlineChapters(current,rows);
+ let nav=links(first,[third,other,first]);
+ assert.equal(nav.after.task,undefined);assert.match(nav.after.hint,/第 2 话未下载/);
+ assert.equal(links(third,[third,first]).before.task,undefined);
+ assert.equal(nav.rows.map(x=>x.sort).join(","),"1,3");pass("离线目录只列出本作，前后翻均不跨越未下载的章节");
+ for(const state of ["run","pause","error","queue"]){
+   const waiting=chapter(2,state),rows=[third,waiting,first];
+   assert(!links(first,rows).after.task);assert(!links(third,rows).before.task);
+   assert.match(links(first,rows).after.hint,/第 2 话/);
+ }
+ pass("暂停、排队、下载中或失败的章节不能被静默跳过");
+ nav=links(second,[third,first,second]);
+ assert.equal(nav.before.task,first);assert.equal(nav.after.task,third);
+ assert.equal(links(first,[first,second,third]).after.task,second);
+ assert(!links(first,[first]).after.hint);pass("补下缺章后恢复双向连读，单篇不提示缺失");
+ const duplicate={...second,c:"9000",key:"8/123/9000"};
+ assert(!links(first,[first,second,duplicate,third]).after.task);
+ assert(!links(second,[first,second,duplicate,third]).before.task);
+ assert(!links(third,[first,second,duplicate,third]).before.task);
+ pass("重复话号只允许手动选章，避免连读到错误章节");
  console.log("Offline passed",count);
 })().catch(e=>{console.error(e);process.exitCode=1});

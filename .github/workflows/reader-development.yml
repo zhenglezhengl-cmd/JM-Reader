@@ -1,0 +1,33 @@
+name: Reader development checks
+on:
+  push:
+    branches: [dev/reader]
+    paths: ['reader/**', '.github/workflows/reader-development.yml']
+permissions:
+  contents: read
+jobs:
+  reader:
+    if: github.repository == 'zhenglezhengl-cmd/JM-Reader'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            reader
+            v2.1.15
+      - name: Build and check the preview using synthetic data
+        working-directory: reader
+        run: |
+          set -euo pipefail
+          base=../v2.1.15/JM-Reader-2.1.15.apk
+          python3 build.py "$base" preview.apk --preview
+          python3 tests/check.py "$base" preview.apk
+      - name: Exercise the packaged reader in Chromium
+        working-directory: reader
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/web" --no-audit --no-fund --ignore-scripts --no-package-lock --no-save playwright-core@1.54.2
+          unzip -q preview.apk 'assets/public/*.js' 'assets/public/*.css' -d "$RUNNER_TEMP/web"
+          NODE_PATH="$RUNNER_TEMP/web/node_modules" CHROME="$(command -v google-chrome)" node tests/browser.cjs "$RUNNER_TEMP/web/assets/public"
