@@ -92,6 +92,24 @@ async function test(title,fn){
   catch(e){console.error('FAIL',title,String(e.message).slice(0,175),e.stack.split('\n').slice(-4).join('\n'));process.exitCode=1}
 }
 async function suite(){
+  await test('暂停章节请求会取消底层读取，不切线、不降权、不重复请求',async()=>{
+    for(const phase of ['pending','body']){
+      const h=simulate();await h.boot();
+      h.behaviour.read=()=>phase==='pending'?{hang:true,ignore:true}:{blockBody:true};
+      const ac=new AbortController(),before=h.net.snapshot(),at=h.now();
+      let calls=0;
+      const req=h.api.fetchGet(h.paths.G6('API_COMIC_READ'),{id:13},()=>calls++,()=>{},0,{signal:ac.signal});
+      const outcome=req.then(()=>null,e=>e);
+      await tick();if(phase==='body')await h.step();
+      ac.abort();await h.untilIdle();
+      assert.equal((await outcome)?.message,'cancelled');
+      assert.equal(calls,0);assert.equal(h.subset('read').length,1);
+      assert.equal(h.subset('read')[0].stopped,true);assert(h.now()-at<100);
+      assert.equal(h.net.snapshot().active,before.active);
+      assert.equal(h.net.snapshot().phase,before.phase);
+      assert.deepEqual(h.net.snapshot().lines,before.lines);
+    }
+  });
   await test('冷启动降权近期失败、抖动大的历史线路，不向陌生域名发请求',async()=>{
     const h=simulate(),when=1798070000000;
     h.storage.set('jm.route.last.v2',JSON.stringify({host:alpha,when}));

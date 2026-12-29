@@ -271,6 +271,61 @@ const root=process.argv[2],read=f=>fs.readFileSync(path.join(root,f),"utf8");
    await click("下一话");await onPage(1,2);await click("上一话");await onPage(3,1);
    assert.deepEqual(errors,[]);
    console.log("PASS Browser: queue completion updates the open reader without reopening or turning automatically");
+   // Persist an interrupted download with one truncated WebP and one absent page.
+   // The remaining, valid page and the reader's bookmark must survive a reload.
+   await click("‹ 返回");await visible("3 / 3 话已完成");
+   await page.evaluate(()=>new Promise((resolve,reject)=>{
+     const db=indexedDB.open("jm-offline-v1",1);
+     db.onerror=()=>reject(db.error);
+     db.onsuccess=()=>{
+       const tx=db.result.transaction(["tasks","pages"],"readwrite");
+       const tasks=tx.objectStore("tasks"),pages=tx.objectStore("pages"),key="61/356900/356902";
+       const row=tasks.get(key);
+       row.onsuccess=()=>{
+         const t=row.result;
+         t.state="run";t.done=2;tasks.put(t,key);
+         pages.put(new Blob(["RIFFxxxxWEBP"],{type:"image/webp"}),key+"/0");
+         pages.delete(key+"/2");
+       };
+       tx.oncomplete=()=>{db.result.close();resolve()};
+       tx.onabort=()=>reject(tx.error);
+     };
+   }));
+   const beforeResume=images;
+   await boot();
+   await page.evaluate(async()=>{
+     JMBooks.bind({hostReady:true,logined:true,memberInfo:{uid:61}},service,()=>"comic_read",req(63751).wR);
+     await JMBooks.library();
+   });
+   await visible("已保留进度");assert.equal(images,beforeResume);
+   await click("继续");await visible("3 / 3 话已完成");assert.equal(images-beforeResume,2);
+   await page.context().setOffline(true);
+   await click("继续阅读");await onPage(3,1);await click("下一话");await onPage(1,2);
+   await click("下一页");await onPage(2,2);await click("下一页");await onPage(3,2);
+   assert.equal(images-beforeResume,2);assert.deepEqual(errors,[]);
+   console.log("PASS Browser: IndexedDB recovery replaces only the corrupt and absent pages, preserving offline resume");
+   await page.context().setOffline(false);await boot();
+   await page.evaluate(async()=>{
+     const held={async fetchGet(...args){
+       if(!window.releaseOld)await new Promise(resolve=>window.releaseOld=resolve);
+       return service.fetchGet(...args);
+     }};
+     JMBooks.bind({hostReady:true,logined:true,memberInfo:{uid:62}},held,()=>"comic_read",req(63751).wR);
+     await JMBooks.picker(book,book.id);
+   });
+   await click("全选");await click("下载所选 · 2");
+   await page.waitForFunction(()=>!!window.releaseOld);
+   await page.context().setOffline(true);await visible("联网后自动继续");
+   await shown.nth(1).getByRole("button",{name:"暂停",exact:true}).click();
+   await visible("已暂停");
+   const beforeOnline=images;
+   await page.context().setOffline(false);
+   await visible("1 / 2 话已完成");
+   await page.evaluate(()=>window.releaseOld());
+   await click("离线阅读");await onPage(1,1);await click("‹ 返回");
+   await visible("1 / 2 话已完成");await visible("已暂停");
+   assert.equal(images-beforeOnline,3);assert.deepEqual(errors,[]);
+   console.log("PASS Browser: reconnect bypasses a stalled response without restarting a manually paused download");
  }catch(e){
    console.log('Test screen',await page.locator('body').innerText().catch(()=>""),errors);
    throw e

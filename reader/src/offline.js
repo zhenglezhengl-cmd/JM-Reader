@@ -45,7 +45,7 @@
   }
   function compatible(task,m){
     return task.scramble===m.scramble&&task.files?.length===m.pages.length&&
-      m.pages.every((x,i)=>x.file===task.files[i]&&x.render===task.names[i]);
+      task.names?.length===m.pages.length&&m.pages.every((x,i)=>x.file===task.files[i]&&x.render===task.names[i]);
   }
   function dbOpen(){
     return new Promise((resolve,reject)=>{
@@ -84,6 +84,8 @@
   let cfg={},client,path,render,owner=null,dbPromise,serial=Promise.resolve(),running=null,current=null,epoch=0;
   let mainReader=null;
   let tasks=new Map(),tmp=new Map(),cacheSize=configInt("jm.temp.mb",[0,64,128,256,512],128);
+  // Recheck interrupted downloads once on first resume, not on every reconnect.
+  const recovered=new Set();
   let age=configInt("jm.temp.days",[1,3,7,14,30],7),gen=0;
   const db=()=>dbPromise??=dbOpen().catch(e=>{dbPromise=null;throw e});
   function locked(fn){
@@ -94,7 +96,7 @@
     const next=g.logined?(id(g.memberInfo?.uid)||"pending"):"guest";
     if(owner===next)return;
     if(owner!==null){gen++;running?.abort();dismiss()}
-    owner=next;epoch++;tasks=new Map();tmp=new Map();current=null;
+    owner=next;epoch++;tasks=new Map();tmp=new Map();current=null;recovered.clear();
     loaded=null;
     if(W.indexedDB)load().catch(()=>{});
   }
@@ -105,14 +107,33 @@
     return loaded=locked(async()=>{
       const d=await db(),list=await all(d,"tasks"),cache=await all(d,"index");
       if(epoch!==token)stop();
-      tasks=new Map(list.filter(t=>t.key.startsWith(owner+"/")).map(t=>[t.key,t]));
-      tmp=new Map(cache.map(x=>[x.key,x]));
-      for(const t of tasks.values())if(["run","queue"].includes(t.state)){
+      const shelf=new Map(list.filter(t=>t.key.startsWith(owner+"/")).map(t=>[t.key,t]));
+      for(const t of shelf.values()){
         if(epoch!==token)stop();
-        t.state=intact(t)?"done":"pause";
-        t.error=t.state==="done"?"":"已保留进度，点继续";await put(d,t)
+        if(["run","queue"].includes(t.state)){
+          // A process kill can land between the last page commit and 'done'.
+          // Only that narrow case needs a scan before offering offline reading.
+          let interrupted=false;
+          if(intact(t)){
+            try{
+              const result=await inspectPages(d,t,t.count,true);
+              t.done=result.done;t.bytes=result.bytes;
+            }catch{
+              // One unreadable file must not lock the whole library on startup.
+              interrupted=true;
+            }
+            if(epoch!==token)stop();
+          }
+          t.state=!interrupted&&intact(t)?"done":"pause";
+          t.error=interrupted?"校验中断，点继续重试":t.state==="done"?"":"已保留进度，点继续";
+          await put(d,t);
+        }
       }
       if(epoch!==token)stop();
+      // Do not expose stale queued jobs to kick() while recovering this account.
+      tasks=shelf;
+      for(const t of tasks.values())if(t.count&&t.state!=="done")recovered.add(t.key);
+      tmp=new Map(cache.map(x=>[x.key,x]));
       await prune(d);
     }).catch(e=>{if(epoch===token)loaded=null;throw e});
   }
@@ -133,9 +154,21 @@
     return locked(async()=>{
       const meta=tmp.get(k);if(!meta)return;
       const d=await db(),b=await get(d,"temp",k);
-      if(!b||Date.now()-meta.at>age*day)return;
+      if(!b||Date.now()-meta.at>age*day){await deleteCacheEntry(d,k);return}
       meta.at=Date.now();await transaction(d,["index"],true,s=>s.put(meta,k));return b;
     });
+  }
+  // Run under locked() so an eviction cannot split a cache write.
+  async function deleteCacheEntry(d,k){
+    await transaction(d,["index","temp"],true,(a,b)=>{a.delete(k);b.delete(k)});
+    tmp.delete(k);
+  }
+  function discardCached(k){
+    const entry=tmp.get(k);
+    if(!entry)return;
+    return locked(async()=>{
+      if(tmp.get(k)===entry)await deleteCacheEntry(await db(),k);
+    }).catch(()=>{});
   }
   async function remember(k,blob,version){
     return locked(async()=>{
@@ -151,41 +184,45 @@
     check(signal);
     if(W.navigator?.onLine===false)throw Error("offline");
     if(!cfg.hostReady||!path||!client)throw Error("busy");
-    let data;
-    await client.fetchGet(path("API_COMIC_READ"),{id:t.c,express:cfg.express||""},r=>{if(r?.code===200)data=r.data},()=>{});
-    check(signal);
-    return manifest(t,data);
+    // Keep the queue responsive even when an older client ignores cancellation.
+    return net.timed(18000,signal,async request=>{
+      let data;
+      await client.fetchGet(path("API_COMIC_READ"),{id:t.c,express:cfg.express||""},
+        r=>{if(r?.code===200)data=r.data},()=>{},0,{signal:request});
+      check(request);
+      return manifest(t,data);
+    });
   }
   // Only process URLs supplied by the reader. The native fallback is limited to official image paths.
   async function bytes(url,signal){
     const u=origin(url);if(!u)throw Error("address");
-    const ac=new AbortController(),cancel=()=>ac.abort(),timer=setTimeout(cancel,15000);
-    signal.addEventListener("abort",cancel,{once:true});
-    try{
-      check(signal);
+    // Bound headers, body and the native fallback together. Aborting a fetch
+    // signal alone cannot settle an outstanding Capacitor bridge promise.
+    return net.timed(15000,signal,async request=>{
       let r;
-      try{r=await fetch(url,{signal:ac.signal,credentials:"omit",referrerPolicy:"no-referrer",redirect:"error",cache:"no-store"})}
+      try{r=await fetch(url,{signal:request,credentials:"omit",referrerPolicy:"no-referrer",redirect:"error",cache:"no-store"})}
       catch(e){
-        check(signal);
-        if(ac.signal.aborted)throw Error("timeout");
+        check(request);
         const cap=W.Capacitor;
         if(!cap?.isNativePlatform?.()||!cap?.nativePromise||!/^\/media\/(photos|albums)\//.test(u.pathname))throw e;
         const res=await cap.nativePromise("CapacitorHttp","get",{url:u.href,disableRedirects:true,
           responseType:"arraybuffer",connectTimeout:6500,readTimeout:14000});
-        check(signal);
+        check(request);
         if(res?.status!==200||typeof res.data!=="string")throw Error("image");
         if(res.data.length>32*MB)throw Error("large");
         const raw=atob(res.data),buf=new Uint8Array(raw.length);
         for(let i=0;i<raw.length;i++)buf[i]=raw.charCodeAt(i);
         return new Blob([buf],{type:"application/octet-stream"});
       }
+      check(request);
       if(r.status!==200)throw Error("image");
       if(Number(r.headers.get("Content-Length"))>24*MB)throw Error("large");
       return await r.blob();
-    }finally{signal.removeEventListener("abort",cancel);clearTimeout(timer)}
+    });
   }
   async function validated(blob,signal){
     check(signal);
+    if(!blob?.size||typeof blob.slice!=="function")throw Error("decode");
     if(blob.size>24*MB)throw Error("large");
     const b=new Uint8Array(await blob.slice(0,16).arrayBuffer()),tag=String.fromCharCode(...b);
     const type=tag.startsWith("RIFF")&&tag.slice(8,12)==="WEBP"?"webp":b[0]===255&&b[1]===216?"jpeg":
@@ -193,16 +230,58 @@
     if(!type)throw Error("decode");
     const img=new Image(),file=blob.slice(0,blob.size,"image/"+type),url=URL.createObjectURL(file);
     try{
-      img.src=url;await img.decode();
+      img.src=url;await net.timed(15000,signal,()=>img.decode());
       if(!img.naturalWidth||!img.naturalHeight||img.naturalWidth*img.naturalHeight>64000000)throw Error("decode");
       check(signal);return file;
     }finally{img.removeAttribute("src");URL.revokeObjectURL(url)}
   }
+  const corrupt=e=>e?.message==="decode"||e?.message==="large"||e?.name==="EncodingError";
+  async function inspectPages(d,t,count,verify,signal){
+    const token=epoch,found=new Set(await transaction(d,["pages"],false,p=>p.getAllKeys(range(t.key))));
+    // In this session each page and its byte counter were committed together.
+    // On a quick reconnect compare keys, without reopening every large blob.
+    if(!verify&&found.size===t.done&&Number.isSafeInteger(t.bytes)&&t.bytes>=0){
+      let matched=0;
+      for(let i=0;i<count&&matched<found.size;i++)if(found.has(t.key+"/"+i))matched++;
+      if(matched===found.size)return {found,bad:[],done:matched,bytes:t.bytes};
+    }
+    const bad=[];
+    let done=0,bytes=0;
+    for(let i=0;i<count;i++){
+      if(token!==epoch)stop();
+      check(signal);
+      const k=t.key+"/"+i;
+      if(!found.has(k))continue;
+      const blob=await get(d,"pages",k);
+      try{await validated(blob,signal)}catch(e){
+        check(signal);
+        if(!corrupt(e))throw e;
+        bad.push(i);found.delete(k);continue;
+      }
+      done++;bytes+=blob.size;
+    }
+    return {found,bad,done,bytes};
+  }
   function cacheKey(t,m,i){return [t.key,m.scramble,i,m.pages[i].file].join("/")}
+  function waitRetry(ms,signal){
+    return new Promise(resolve=>{
+      const timer=setTimeout(finish,ms);
+      function finish(){clearTimeout(timer);signal.removeEventListener("abort",finish);resolve()}
+      signal.addEventListener("abort",finish,{once:true});
+    });
+  }
   async function pageBlob(t,m,i,signal,temporary=false){
     const k=cacheKey(t,m,i),v=gen;
     check(signal);
-    let hit=await cached(k).catch(()=>null);check(signal);if(hit)return hit;
+    const hit=await cached(k).catch(()=>null);check(signal);
+    if(hit){
+      if(temporary)return hit;
+      // A cached image is only a candidate for a permanent page.
+      try{return await validated(hit,signal)}catch(e){
+        check(signal);if(!corrupt(e))throw e;
+        await discardCached(k);
+      }
+    }
     for(let attempt=0;attempt<3;attempt++){
       check(signal);if(W.navigator?.onLine===false)throw Error("offline");
       try{
@@ -212,7 +291,7 @@
       }catch(e){
         check(signal);
         if(attempt===2||["address","large"].includes(e.message))throw e;
-        await new Promise(resolve=>setTimeout(resolve,350*(attempt+1)));
+        await waitRetry(350*(attempt+1),signal);
       }
     }
   }
@@ -234,6 +313,7 @@
     kick();return count;
   }
   const intact=t=>!!t?.count&&t.done===t.count&&t.files?.length===t.count&&t.names?.length===t.count;
+  const readableTask=t=>intact(t)&&!recovered.has(t.key);
   async function modify(key,action){
     const token=epoch;
     if(current===key&&["pause","remove","repair","offline"].includes(action))running?.abort();
@@ -243,13 +323,13 @@
       const d=await db();
       if(action==="remove"){
         await transaction(d,["tasks","pages"],true,(s,p)=>{s.delete(key);p.delete(range(key))});
-        if(token===epoch){tasks.delete(key);forget(key)}
+        if(token===epoch){tasks.delete(key);recovered.delete(key);forget(key)}
       }else{
         if(t.state==="done"&&action!=="repair")return;
         if(["pause","offline"].includes(action)&&!["run","queue"].includes(t.state))return;
         if(action==="resume"&&["run","queue"].includes(t.state))return;
         const paused=action==="pause";
-        const next={...t,state:paused?(intact(t)?"done":"pause"):"queue",
+        const next={...t,state:paused?(readableTask(t)?"done":"pause"):"queue",
           error:action==="offline"?"联网后自动继续":""};
         await put(d,next);if(token===epoch){tasks.set(key,next);W.JMDoctor?.log("download",action)}
       }
@@ -282,18 +362,10 @@
       const m=await fetchChapter(t,job.signal),count=m.pages.length;
       if(t.done&&!compatible(t,m))throw Error("change");
       const d=await db();
-      const found=new Set(await transaction(d,["pages"],false,p=>p.getAllKeys(range(t.key))));
-      const repair=t.count>0&&t.done===t.count;
-      let done=0,size=0,bad=[];
-      for(let i=0;i<count;i++){
-        const k=t.key+"/"+i;
-        if(!found.has(k))continue;
-        check(job.signal);
-        const blob=await get(d,"pages",k);
-        if(repair)try{await validated(blob,job.signal)}catch{check(job.signal);bad.push(i);found.delete(k);continue}
-        done++;size+=blob.size;
-      }
-      await save({count,done,bytes:size,files:m.pages.map(p=>p.file),names:m.pages.map(p=>p.render),scramble:m.scramble},null,0,bad);
+      const verify=recovered.has(t.key)||intact(t);
+      const {found,bad,done,bytes}=await inspectPages(d,t,count,verify,job.signal);
+      await save({count,done,bytes,files:m.pages.map(p=>p.file),names:m.pages.map(p=>p.render),scramble:m.scramble},null,0,bad);
+      if(token===epoch)recovered.delete(t.key);
       for(let i=0;i<count;i++){
         check(job.signal);
         if(found.has(t.key+"/"+i))continue;
@@ -308,7 +380,7 @@
     })().catch(async e=>{
       if(job.signal.aborted||token!==epoch)return;
       W.JMDoctor?.failure("download",e);
-      const complete=intact(tasks.get(t.key));
+      const complete=readableTask(tasks.get(t.key));
       const patch=complete?{state:"done",error:"修复未完成 · "+explain(e)}:
         W.navigator?.onLine===false?{state:"queue",error:"联网后自动继续"}:{state:"error",error:explain(e)};
       try{await save(patch)}catch{
@@ -763,6 +835,7 @@
         }catch(e){
           if(!valid())return;
           W.JMDoctor?.failure(offline?"book":"read",e);pool.delete(i);
+          if(!offline&&corrupt(e))discardCached(cacheKey(t,m,i));
           box.replaceChildren(el("p",offline?"本地图片缺失或损坏，请返回书架修复缺页":explain(e)),btn("重试",()=>display(p,restore)));
           if(!offline)box.append(btn("切换图片线路",swap));
         }

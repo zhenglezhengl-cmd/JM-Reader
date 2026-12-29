@@ -33,7 +33,7 @@ def network_main(s):
     get=s[start:end]
     options=get.split('S(s,"GET",fetch(s,',1)[1].split('))}catch(l)')[0]
     get=get[:get.index(';let c;try{c=await S')]+''';
-      const value=await window.JMNet.get(s,OPTIONS,w);
+      const value=await window.JMNet.get(s,OPTIONS,w,arguments[5]?.signal);
       n(value)
     }catch(err){
       const error=err instanceof Error?err:new Error(String(err));
