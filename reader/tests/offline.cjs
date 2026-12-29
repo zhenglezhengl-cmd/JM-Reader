@@ -6,7 +6,7 @@ src=src.replace('W.JMBooks={usePosition','W.JMBooks={offlineChapters,chapters,ma
 let count=0,pageReads=0;
 function pass(s){count++;console.log("PASS 离线 / "+s)}
 const stores={tasks:new Map,pages:new Map,index:new Map,temp:new Map};
-let quota=false,delay=false,requested=[],denied=false,version="v",broken=false;
+let quota=false,taskQuota=false,delay=false,requested=[],denied=false,version="v",broken=false;
 const delayMs=n=>new Promise(r=>setTimeout(r,n));
 const wait=async fn=>{for(let i=0;i<300;i++){if(fn())return;await delayMs(4)}throw Error("timeout: "+fn)};
 const fixture={transaction(names){
@@ -15,7 +15,11 @@ const fixture={transaction(names){
  const tx={abort(){this.error=Error("abort")},objectStore(n){
   const m=staged[n];return {get:k=>{if(n==='pages')pageReads++;return {result:structuredClone(m.get(k))}},getAll:()=>({result:structuredClone([...m.values()])}),
    getAllKeys:r=>({result:matches(m,r)}),delete:k=>typeof k==="string"?m.delete(k):matches(m,k).forEach(x=>m.delete(x)),
-   add(v,k){assert(!m.has(k));this.put(v,k)},put(v,k){if(quota&&n==="pages")tx.error=new DOMException("quota","QuotaExceededError");m.set(k,structuredClone(v))}
+   add(v,k){assert(!m.has(k));this.put(v,k)},put(v,k){
+     if(n==="pages"&&(quota===true||quota==="cache"&&stores.temp.size)||n==="tasks"&&taskQuota)
+       tx.error=new DOMException("quota","QuotaExceededError");
+     m.set(k,structuredClone(v))
+   }
   }
  }};
  setImmediate(()=>{if(tx.error)tx.onabort();else {Object.assign(stores,staged);tx.oncomplete()}});return tx
@@ -222,5 +226,46 @@ function boot(){
  assert.equal(timers.size,1);const [[expire,ms]]=timers;assert.equal(ms,15000);expire();
  await timeout;assert.equal(timers.size,0);
  pass("原生桥无响应时按总时限结束本次请求并清理计时器");
+ // Abort the complete transaction, including its task counter, just as IndexedDB does.
+ for(const store of Object.values(stores))store.clear();
+ requested=[];delay=false;quota="cache";
+ const tab=boot(),books=tab.JMBooks;await books.load();
+ const series=[1,2,3,4,5].map(sort=>({sort,id:String(200+sort)}));
+ const batch=books.chapters({id:"123",name:"Fixture",series},"123");
+ const states=api=>Array.from(api.viewTasks(),row=>row.state+"/"+row.done);
+ await books.remember("expendable",pic,0);
+ await books.add(batch.slice(0,1));await wait(()=>books.viewTasks()[0].state==="done");
+ assert.equal(stores.temp.size,0);assert.equal(requested.length,4);
+ pass("腾出临时缓存后原地重试写入，不重复请求图片");
+ const finished=books.viewTasks()[0].key;
+ books.savePos(finished,2,.3);requested=[];quota=true;
+ await books.add(batch.slice(1));
+ await wait(()=>books.viewTasks().slice(1).every(t=>["pause","error"].includes(t.state)));
+ assert.deepEqual(states(books),["done/4","error/0","pause/0","pause/0","pause/0"]);
+ assert(books.viewTasks().slice(1).every(t=>/空间不足/.test(t.error)));
+ tab.emit("online");await delayMs(15);
+ assert.equal(requested.length,1);assert.equal(stores.pages.size,4);
+ pass("空间持续不足时暂停后续章节，网络恢复不重复下载");
+ const pending=books.viewTasks()[1].key;
+ quota=false;delay=true;requested=[];
+ await books.modify(pending,"resume");await wait(()=>requested.length>=2);
+ taskQuota=true;
+ await assert.rejects(books.modify(pending,"pause"),e=>e.name==="QuotaExceededError");
+ tab.emit("online");await delayMs(110);
+ assert.equal(requested.length,2);assert.equal(stores.pages.size,5);
+ assert.equal(stores.tasks.get(pending).state,"run");
+ assert.equal(states(books)[1],"pause/1");
+ pass("暂停写入失败时仍能继续操作，迟到的图片不覆盖进度");
+ const reopened=boot().JMBooks;await reopened.load();reopened.kick();
+ assert.deepEqual(states(reopened),["done/4","pause/1","pause/0","pause/0","pause/0"]);
+ assert.equal(reopened.readPos(finished).p,2);assert.equal(stores.pages.size,5);
+ assert.equal(requested.length,2);
+ pass("重启时无法写入任务状态也能读取已下载章节和书签");
+ taskQuota=false;delay=false;requested=[];
+ await reopened.modify(pending,"resume");await wait(()=>states(reopened)[1]==="done/4");
+ assert.deepEqual(requested.map(url=>url.split("/").pop().split("?")[0]),["v1.webp","v2.webp","v3.webp"]);
+ assert.deepEqual(states(reopened),["done/4","done/4","pause/0","pause/0","pause/0"]);
+ assert.equal(stores.pages.size,8);
+ pass("释放空间后只续传所选章节的三张缺页，其他任务保持暂停");
  console.log("Offline passed",count);
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -73,8 +73,9 @@
   const put=(db,t)=>transaction(db,["tasks"],true,s=>s.put(t,t.key));
   const fmt=n=>n>0?(n<MB?Math.ceil(n/1024)+" KB":(n/MB).toFixed(1)+" MB"):"0 MB";
   const status={queue:"等待中",run:"下载中",pause:"已暂停",done:"已完成",error:"未完成"};
+  const outOfSpace=e=>e?.name==="QuotaExceededError";
   function explain(e){
-    return e?.name==="QuotaExceededError"?"空间不足，请清理缓存后继续":
+    return outOfSpace(e)?"空间不足，请释放存储空间后继续":
       ({offline:"网络断开，联网后可继续",access:"请检查登录和章节阅读权限",empty:"未获取到可读图片",address:"图片地址不可用",
        storage:"离线存储不可用，请检查可用空间",change:"章节内容已变更，请删除旧任务后重新下载",
        large:"单张图片过大",timeout:"请求超时",decode:"图片损坏，请重新下载",route:"暂时没有可用的备用图片线路",
@@ -108,6 +109,7 @@
       const d=await db(),list=await all(d,"tasks"),cache=await all(d,"index");
       if(epoch!==token)stop();
       const shelf=new Map(list.filter(t=>t.key.startsWith(owner+"/")).map(t=>[t.key,t]));
+      let writeError;
       for(const t of shelf.values()){
         if(epoch!==token)stop();
         if(["run","queue"].includes(t.state)){
@@ -126,7 +128,12 @@
           }
           t.state=!interrupted&&intact(t)?"done":"pause";
           t.error=interrupted?"校验中断，点继续重试":t.state==="done"?"":"已保留进度，点继续";
-          await put(d,t);
+          // Replaying the same interrupted record on the next boot is safe.
+          // A failed status write must not hide chapters we can still read.
+          if(!writeError)try{await put(d,t)}catch(e){
+            writeError=e;W.JMDoctor?.failure("shelf",e);
+          }
+          if(t.state==="pause"&&outOfSpace(writeError))t.error=explain(writeError);
         }
       }
       if(epoch!==token)stop();
@@ -134,7 +141,7 @@
       tasks=shelf;
       for(const t of tasks.values())if(t.count&&t.state!=="done")recovered.add(t.key);
       tmp=new Map(cache.map(x=>[x.key,x]));
-      await prune(d);
+      try{await prune(d)}catch(e){W.JMDoctor?.failure("shelf",e)}
     }).catch(e=>{if(epoch===token)loaded=null;throw e});
   }
   const total=items=>[...items.values()].reduce((n,t)=>n+t.bytes,0);
@@ -314,12 +321,29 @@
   }
   const intact=t=>!!t?.count&&t.done===t.count&&t.files?.length===t.count&&t.names?.length===t.count;
   const readableTask=t=>intact(t)&&!recovered.has(t.key);
+  let quotaRevision=0;
+  // A full store cannot reliably persist another status change. The on-disk
+  // run/queue records are rechecked and paused by load() on the next start.
+  function holdDownloads(stoppedKey,e){
+    const full=outOfSpace(e);
+    if(full)quotaRevision++;
+    for(const [key,t] of tasks){
+      if(key!==stoppedKey&&!(full&&t.state==="queue"))continue;
+      if(t.state!=="queue"&&t.state!=="run")continue;
+      if(current===key)running?.abort();
+      const done=readableTask(t);
+      tasks.set(key,{...t,state:done?"done":"pause",error:done?"":explain(e)});
+    }
+    refresh();
+  }
   async function modify(key,action){
-    const token=epoch;
-    if(current===key&&["pause","remove","repair","offline"].includes(action))running?.abort();
+    const token=epoch,revision=quotaRevision;
+    const stopping=["pause","remove","repair","offline"].includes(action);
+    if(current===key&&stopping)running?.abort();
     await locked(async()=>{
       const t=tasks.get(key);
       if(!t||token!==epoch)return;
+      if(action==="resume"&&revision!==quotaRevision)return;
       const d=await db();
       if(action==="remove"){
         await transaction(d,["tasks","pages"],true,(s,p)=>{s.delete(key);p.delete(range(key))});
@@ -333,6 +357,9 @@
           error:action==="offline"?"联网后自动继续":""};
         await put(d,next);if(token===epoch){tasks.set(key,next);W.JMDoctor?.log("download",action)}
       }
+    }).catch(e=>{
+      if(token===epoch)holdDownloads(stopping?key:null,e);
+      throw e;
     });
     refresh();kick();
   }
@@ -372,8 +399,9 @@
         const blob=await pageBlob(t,m,i,job.signal);
         try{await save({},blob,i)}
         catch(e){
-          if(e.name!=="QuotaExceededError")throw e;
-          await locked(()=>prune(d,true));await save({},blob,i);
+          if(!outOfSpace(e)||!tmp.size)throw e;
+          try{await locked(()=>{check(job.signal);return prune(d,true)})}catch{throw e}
+          await save({},blob,i);
         }
       }
       await save({state:"done"});W.JMDoctor?.log("download","done");
@@ -382,10 +410,13 @@
       W.JMDoctor?.failure("download",e);
       const complete=readableTask(tasks.get(t.key));
       const patch=complete?{state:"done",error:"修复未完成 · "+explain(e)}:
-        W.navigator?.onLine===false?{state:"queue",error:"联网后自动继续"}:{state:"error",error:explain(e)};
-      try{await save(patch)}catch{
-        if(!job.signal.aborted&&tasks.has(t.key)){Object.assign(tasks.get(t.key),patch);refresh()}
+        !outOfSpace(e)&&W.navigator?.onLine===false?{state:"queue",error:"联网后自动继续"}:{state:"error",error:explain(e)};
+      try{await save(patch)}catch(writeError){
+        if(job.signal.aborted||token!==epoch||!tasks.has(t.key))return;
+        if(outOfSpace(writeError))e=writeError;
+        tasks.set(t.key,{...tasks.get(t.key),...patch});refresh();
       }
+      if(token===epoch&&!job.signal.aborted&&outOfSpace(e))holdDownloads(null,e);
     }).finally(()=>{
       if(running===job){running=null;current=null;kick()}
     });
@@ -580,12 +611,12 @@
     let visible=[],batching=false;
     async function batch(action){
       if(batching)return;
-      const token=epoch,keys=visible.filter(action==="pause"?pausable:resumable).map(t=>t.key);
+      const token=epoch,revision=quotaRevision,keys=visible.filter(action==="pause"?pausable:resumable).map(t=>t.key);
       if(action==="pause")keys.reverse();
       batching=true;refresh();
       try{
         for(const k of keys){
-          if(token!==epoch)break;
+          if(token!==epoch||revision!==quotaRevision)break;
           await modify(k,action);
         }
       }finally{batching=false;if(list.isConnected)refresh()}

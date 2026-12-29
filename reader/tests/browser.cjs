@@ -326,6 +326,49 @@ const root=process.argv[2],read=f=>fs.readFileSync(path.join(root,f),"utf8");
    await visible("1 / 2 话已完成");await visible("已暂停");
    assert.equal(images-beforeOnline,3);assert.deepEqual(errors,[]);
    console.log("PASS Browser: reconnect bypasses a stalled response without restarting a manually paused download");
+   // Keep a readable chapter alongside a failed page and a queued chapter.
+   // Inject write errors, but use Chromium's own IndexedDB, renderer and buttons.
+   await boot();
+   const beforeFull=images;
+   await page.evaluate(async()=>{
+     const put=IDBObjectStore.prototype.put;
+     let full=false;
+     IDBObjectStore.prototype.put=function(value,key){
+       if(this.name==="pages"&&key==="63/356800/356802/1")full=true;
+       if(full)throw new DOMException("full","QuotaExceededError");
+       return put.call(this,value,key);
+     };
+     book.series.push({id:"356803",sort:3});
+     JMBooks.bind({hostReady:true,logined:true,memberInfo:{uid:63}},service,()=>"comic_read",req(63751).wR);
+     await JMBooks.picker(book,book.id);
+   });
+   await click("全选");await click("下载所选 · 3");
+   await visible("空间不足");await visible("已暂停");
+   assert.match(await shown.nth(1).innerText(),/未完成 · 1\/3 页/);
+   assert.match(await shown.nth(2).innerText(),/已暂停.*空间不足/);
+   assert.equal(images-beforeFull,5);
+   console.log("PASS Browser: a failed page and status write stop the queue at the last committed page");
+   await boot();await page.context().setOffline(true);
+   await page.evaluate(async()=>{
+     const put=IDBObjectStore.prototype.put;
+     window.restoreWrites=()=>IDBObjectStore.prototype.put=put;
+     IDBObjectStore.prototype.put=function(value,key){
+       if(this.name==="tasks")throw new DOMException("full","QuotaExceededError");
+       return put.call(this,value,key);
+     };
+     JMBooks.bind({hostReady:true,logined:true,memberInfo:{uid:63}},service,()=>"comic_read",req(63751).wR);
+     await JMBooks.library();
+   });
+   await visible("1 / 3 话已完成");await visible("空间不足");
+   await click("离线阅读");await onPage(1,1);await click("下一页");await onPage(2,1);
+   await click("‹ 返回");await page.context().setOffline(false);
+   await visible("已暂停");assert.equal(images-beforeFull,5);
+   console.log("PASS Browser: after a read-only restart the completed chapter still opens offline");
+   await page.evaluate(()=>{window.restoreWrites()});
+   await click("继续未完成");await visible("3 / 3 话已完成");
+   assert.equal(images-beforeFull,10);assert.deepEqual(errors,[]);
+   await click("继续阅读");await onPage(2,1);
+   console.log("PASS Browser: freeing space and resuming requests only missing pages and preserves the bookmark");
  }catch(e){
    console.log('Test screen',await page.locator('body').innerText().catch(()=>""),errors);
    throw e
