@@ -258,11 +258,16 @@ const root=process.argv[2],read=f=>fs.readFileSync(path.join(root,f),"utf8");
    await click("‹ 返回");await click("关闭");
    await page.evaluate(()=>JMBooks.picker(trilogy,trilogy.id));await click("下载所选 · 1");
    await visible("2 / 3 话已完成");await click("离线阅读");await onPage(3,1);
-   await visible("第 2 话等待中");assert(await toc.locator('option[value="356902"]').isDisabled());
+   await visible("第 2 话等待中");
+   const secondOption=toc.locator('option[value="356902"]');
+   // Test the native option itself, separate from its enabled parent select.
+   assert.deepEqual(await secondOption.evaluate(o=>[o.disabled,o.matches(":disabled")]),[true,true]);
+   await toc.evaluate(s=>{s.value="356902";s.dispatchEvent(new Event("change",{bubbles:true}))});
+   assert.equal(await toc.inputValue(),"356901");assert.equal(await chapterTitle.textContent(),"第 1 话");
    await page.context().setOffline(false);
    await page.getByRole("button",{name:"下一话",exact:true}).waitFor({timeout:8500});
    assert.equal(await chapterTitle.textContent(),"第 1 话");
-   assert(!(await toc.locator('option[value="356902"]').isDisabled()));
+   assert.deepEqual(await secondOption.evaluate(o=>[o.disabled,o.matches(":disabled")]),[false,false]);
    await click("下一话");await onPage(1,2);await click("上一话");await onPage(3,1);
    assert.deepEqual(errors,[]);
    console.log("PASS Browser: queue completion updates the open reader without reopening or turning automatically");
