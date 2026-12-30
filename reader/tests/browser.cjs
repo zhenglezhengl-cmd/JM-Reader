@@ -532,6 +532,60 @@ const root=process.argv[2],read=f=>fs.readFileSync(path.join(root,f),"utf8");
    assert.deepEqual(await page.evaluate(()=>window.writes),[["move","22","101,103"]]);
    await other.close();assert.deepEqual(errors,[]);
    console.log("PASS Browser: fresh confirmation moves exactly the two remaining visible works");
+   await boot();
+   // Load the virtual image component and its render queue directly from the reader chunk.
+   // The store, chapter layout and Swiper are fixtures. React and the WebP renderer are real.
+   const chunk=read('static/js/2914.f2beecca.chunk.js');
+   const queue=chunk.slice(chunk.indexOf("const X=new class"),chunk.indexOf("var Q=n(50965)"));
+   const imageComponent=chunk.slice(chunk.indexOf("function ee(e){let t=e.nextElementSibling"),chunk.lastIndexOf("}}]);"));
+   assert.ok(queue.startsWith("const X=")&&imageComponent.includes("const te="));
+   await page.addScriptTag({content:"(()=>{const u=req(9950),D=req(44414),U=req(63751),l={A:()=>null};"+
+     queue+imageComponent+";window.OrdinaryImage=te})()"});
+   await page.addStyleTag({content:"html,body,#root{height:auto!important;overflow:visible!important;scroll-behavior:auto!important}#root{min-height:3000px}"});
+   await page.evaluate(()=>{
+     const R=req(9950),dom=req(17119),root=dom.createRoot(document.getElementById("root"));
+     const chapter="356977",album="356976",story=data(chapter);
+     const swiper={activeIndex:0,slideTo(n){this.activeIndex=n}};
+     const list={current:{scrollToIndex(){}}},slider={current:{swiper}};
+     const k=JMBooks.pageKey(album,chapter);
+     window.position=()=>{dispatchEvent(new Event('pagehide'));return JMBooks.readPos(k)};
+     window.seek=(n,f)=>JMBooks.savePos(k,n,f);
+     function Reader({n,vertical,show,version}){
+       JMBooks.usePosition(R,album,chapter,story,story.images,vertical,list,slider,1,()=>{});
+       const image=story.images[n].image+version;
+       return R.createElement(OrdinaryImage,{key:image,index:n,page:n+1,image,aid:chapter,
+         scrambleId:story.scramble_id,shouldRender:show});
+     }
+     window.draw=(n,vertical=false,show=true,version="")=>{
+       swiper.activeIndex=n;
+       dom.flushSync(()=>root.render(R.createElement(Reader,{n,vertical,show,version})));
+     };
+     window.activePage=()=>swiper.activeIndex;
+     seek(1,.45);draw(1);swiper.activeIndex=0;
+   });
+   await page.waitForFunction(()=>activePage()===1&&document.querySelector('[data-jm-chapter="356977"][data-jm-index="1"][data-jm-ready="1"]'));
+   assert.deepEqual(await page.evaluate(()=>position()),{p:1,f:.45});
+   offline=true;
+   await page.evaluate(()=>draw(2));
+   await page.waitForFunction(()=>{const img=document.querySelector('[data-jm-index="2"][data-jm-ready="0"] img');return img?.complete&&!img.naturalWidth});
+   assert.deepEqual(await page.evaluate(()=>position()),{p:1,f:.45});
+   offline=false;
+   await page.evaluate(()=>draw(2,false,true,"?retry=1"));
+   await page.waitForFunction(()=>document.querySelector('[data-jm-index="2"][data-jm-ready="1"]'));
+   assert.deepEqual(await page.evaluate(()=>position()),{p:2,f:0});
+   console.log("PASS Browser: the ordinary reader preserves a same-page offset and skips broken WebP images until retry succeeds");
+   await page.evaluate(async()=>{
+     seek(1,.35);draw(1,true,false,"?late=1");
+     for(let i=0;i<105;i++)await new Promise(requestAnimationFrame);
+   });
+   assert.deepEqual(await page.evaluate(()=>position()),{p:1,f:.35});
+   await page.evaluate(()=>draw(1,true,true,"?late=1"));
+   await page.waitForFunction(()=>{
+     const r=document.querySelector('[data-jm-index="1"][data-jm-ready="1"]')?.getBoundingClientRect();
+     return r&&r.height>100&&Math.abs(r.top+r.height*.35)<2;
+   });
+   assert.deepEqual(errors,[]);
+   console.log("PASS Browser: a delayed vertical image restores the saved in-page offset after the frame budget expires");
  }catch(e){
    console.log('Test screen',await page.locator('body').innerText().catch(()=>""),errors);
    throw e

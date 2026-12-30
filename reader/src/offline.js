@@ -432,8 +432,8 @@
     }catch{return {}}
   }
   function savePos(k,p,f){
-    if(!Number.isFinite(p)||p<0)return;
-    try{localStorage.setItem("jm.pos."+k,JSON.stringify({p:Math.floor(p),f:Math.min(.999,Math.max(0,f||0))}))}catch{}
+    if(!Number.isFinite(p)||p<0)return false;
+    try{localStorage.setItem("jm.pos."+k,JSON.stringify({p:Math.floor(p),f:Math.min(.999,Math.max(0,f||0))}));return true}catch{return false}
   }
   const lastKey=()=>"jm.last.offline."+owner;
   function lastRead(){try{return localStorage.getItem(lastKey())}catch{return null}}
@@ -920,41 +920,52 @@
     setTimeout(()=>{if(img.isConnected&&!img.naturalWidth&&img.getAttribute("src")===src)img.src=src},500*(attempt+1));
   }
   // Restore once the actual chapter has arrived, not on the empty loading render.
-  function usePosition(R,album,chapter,data,pages,vertical,list,slider,page,setPage){
-    const pointer=R.useRef(page);pointer.current=page;
+  function usePosition(R,album,chapter,data,pages,vertical,list,slider,_page,setPage){
     R.useEffect(()=>{
       if(!id(album)||!id(chapter)||!pages.length||String(data?.id)!==String(chapter))return;
       const key=pageKey(album,chapter),pos=readPos(key),index=Math.max(0,Math.min(pages.length-1,Number(pos.p)||0));
-      let active=false,frame,timer,tries=0,settle;
+      const session=epoch,match='[data-jm-chapter="'+chapter+'"]';
+      const at=n=>document.querySelector(match+'[data-jm-index="'+n+'"]');
+      const valid=n=>Number.isSafeInteger(n)&&n>=0&&n<pages.length;
+      const ready=node=>node?.dataset.jmChapter===String(chapter)&&node.dataset.jmReady==="1";
+      let active=false,frame,timer,tries=0,settle,followInput=true,lastPage=pos.p;
       const record=()=>{
-        if(!active||layer||!followInput)return;
-        if(!vertical)return savePos(key,slider.current?.swiper?.activeIndex??Math.max(0,pointer.current-1),0);
+        if(!active||layer||!followInput||session!==epoch)return;
+        if(!vertical){
+          const s=slider.current?.swiper,n=s?.activeIndex;
+          // Opening the same page horizontally must not erase its vertical offset.
+          if(!s||s.destroyed||s.initialized===false||!valid(n)||n===lastPage||!ready(at(n)))return;
+          if(savePos(key,n,0))lastPage=n;
+          return
+        }
         const bar=Math.min(76,innerHeight*.18);
-        const nodes=Array.from(document.querySelectorAll("[data-jm-index]"));
-        for(const node of nodes){
+        for(const node of document.querySelectorAll(match+"[data-jm-index]")){
+          const n=Number(node.dataset.jmIndex);
+          if(!ready(node)||!valid(n)||String(n)!==node.dataset.jmIndex)continue;
           const r=node.getBoundingClientRect();
           if(r.top<=bar&&r.bottom>bar&&r.height){
-            savePos(key,Number(node.dataset.jmIndex),Math.max(0,-r.top/r.height));break
+            savePos(key,n,Math.max(0,-r.top/r.height));break
           }
         }
       };
-      let followInput=true;
-      const later=()=>{if(!layer)followInput=true;clearTimeout(timer);timer=setTimeout(record,220)};
-      mainReader={record:()=>{if(followInput)record();followInput=false}};
+      const later=()=>{clearTimeout(timer);timer=setTimeout(record,220)};
       const interact=()=>{if(layer)return;followInput=true;active=true;clearTimeout(settle)};
+      const limit=100;
       const restore=()=>{
-        if(active)return;
-        if(++tries>100||layer){active=true;return}
+        if(active||layer||!followInput||session!==epoch||++tries>limit)return;
         if(!vertical){
           const s=slider.current?.swiper;
-          if(s){s.slideTo(index,0);setPage(index+1);active=true;return}
+          if(s&&!s.destroyed&&s.initialized!==false&&typeof s.slideTo==="function"){
+            if(s.activeIndex!==index)s.slideTo(index,0);
+            if(s.activeIndex===index){setPage(index+1);active=true;return}
+          }
         }else if(list.current){
-          const node=document.querySelector('[data-jm-index="'+index+'"]');
+          const node=at(index);
           if(!node||tries===1){
             if(tries%10===1)list.current.scrollToIndex({index,align:"start",behavior:"auto"});
           }else{
             const r=node.getBoundingClientRect();
-            if(r.height>0&&((node.querySelector("img")?.naturalWidth||tries>70))){
+            if(r.height>0&&ready(node)){
               window.scrollBy(0,r.top+r.height*(pos.f||0));setPage(index+1);
               settle=setTimeout(interact,250);return
             }
@@ -962,20 +973,33 @@
         }
         frame=requestAnimationFrame(restore);
       };
+      // Stop polling after the initial layout. A slow image may finish much later.
+      mainReader={
+        interact,
+        record:()=>{record();followInput=false;clearTimeout(settle)},
+        ready:(c,n)=>{
+          if(layer||!followInput||session!==epoch||String(c)!==String(chapter))return;
+          if(active){later();return}
+          if(tries>limit&&(!vertical||n===index)){tries=1;frame=requestAnimationFrame(restore)}
+        }
+      };
       if(index||pos.f)frame=requestAnimationFrame(restore);else active=true;
       W.addEventListener("scroll",later,{passive:true});W.addEventListener("pagehide",record);
-      W.addEventListener("touchstart",interact,{passive:true});W.addEventListener("wheel",interact,{passive:true});
+      const inputs=["touchmove","wheel"];
+      for(const type of inputs)W.addEventListener(type,interact,{passive:true});
       const app=()=>{if(document.hidden)record()};
       document.addEventListener("visibilitychange",app);
       const watchTurn=setInterval(()=>{if(!vertical)record()},600);
       return ()=>{
         record();mainReader=null;clearTimeout(timer);clearTimeout(settle);clearInterval(watchTurn);cancelAnimationFrame(frame);
         W.removeEventListener("scroll",later);W.removeEventListener("pagehide",record);
-        W.removeEventListener("touchstart",interact);W.removeEventListener("wheel",interact);document.removeEventListener("visibilitychange",app);
+        for(const type of inputs)W.removeEventListener(type,interact);
+        document.removeEventListener("visibilitychange",app);
       };
     },[album,chapter,data?.id,pages.length,vertical]);
   }
-  W.JMBooks={usePosition,bind,kick,back,picker,library,openFromStart,online,preloads,retry,
+  W.JMBooks={usePosition,pageReady:(c,n)=>mainReader?.ready(c,n),positionInput:()=>mainReader?.interact(),
+    bind,kick,back,picker,library,openFromStart,online,preloads,retry,
     checkStorage:async()=>transaction(await db(),["tasks","pages"],false,(t,p)=>{t.count();return p.count()}),
     occupied:()=>!!layer,savePos,readPos,pageKey};
 })();

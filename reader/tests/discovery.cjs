@@ -40,7 +40,88 @@ function fixture(shared=new Map()){
  return {plus,R,storage,requests,config,api,ctx,login,emit,cleanup,posts:()=>requests.filter(x=>x.method==='POST'),
   async start(){login();assert.equal(plus.configure('7',true),true);await tick()}};
 }
+// Use the same position hook as the packaged reader. Drive delayed rendering without a real network.
+function ordinary(vertical=false,swiper={activeIndex:0,slideTo(n){this.activeIndex=n}}){
+ const {ctx,R,cleanup,emit}=fixture(),books=ctx.JMBooks,frames=new Set(),timers=new Set();
+ const bind=uid=>books.bind({logined:true,memberInfo:{uid}});
+ bind(8);
+ const key=books.pageKey(12,13),slider={current:{swiper}};
+ books.savePos(key,2,.45);
+ let watch,top=-120,writes=0,blocked=false;
+ const save=ctx.localStorage.setItem;
+ ctx.localStorage.setItem=(k,v)=>{if(blocked)throw Error('quota');writes++;save(k,v)};
+ const page={dataset:{jmIndex:'2',jmChapter:'13',jmReady:'0'},
+   querySelector:()=>({naturalWidth:page.dataset.jmReady==='1'?480:0}),
+   getBoundingClientRect:()=>({top,height:600,bottom:top+600})};
+ ctx.document.querySelectorAll=()=>[page];
+ ctx.document.querySelector=s=>s.includes('data-jm-index="'+page.dataset.jmIndex+'"')&&
+   (!s.includes('data-jm-chapter')||s.includes('data-jm-chapter="'+page.dataset.jmChapter+'"'))?page:null;
+ Object.assign(ctx,{innerHeight:800,scrollBy:(x,y)=>{top-=y},
+   requestAnimationFrame:fn=>{frames.add(fn);return fn},cancelAnimationFrame:fn=>frames.delete(fn),
+   setInterval:fn=>{watch=fn;return 1},clearInterval:()=>{watch=null},
+   setTimeout:fn=>{timers.add(fn);return fn},clearTimeout:fn=>timers.delete(fn)});
+ books.usePosition(R,12,13,{id:13},[1,2,3,4],vertical,{current:{scrollToIndex(){}}},slider,1,()=>{});
+ return {books,page,slider,bind,cleanup,emit,block:v=>{blocked=v},watch:()=>watch?.(),
+   flush(){
+     for(let n=0;n<110&&frames.size;n++)for(const fn of [...frames]){frames.delete(fn);fn()}
+     for(const fn of [...timers]){timers.delete(fn);fn()}
+   },get top(){return top},get writes(){return writes},pos:()=>JSON.parse(JSON.stringify(books.readPos(key)))};
+}
 (async()=>{
+ await test('普通阅读器未挂载或尚未翻到目标页时退出，保留原进度',()=>{
+   for(const swiper of [null,{activeIndex:0,slideTo(){}}]){
+     const h=ordinary(false,swiper);
+     Object.assign(h.page.dataset,{jmIndex:'0',jmReady:'1'});
+     h.flush();h.watch();h.emit('pagehide');h.cleanup();
+     assert.deepEqual(h.pos(),{p:2,f:.45});assert.equal(h.writes,0);
+   }
+ });
+ await test('横向续读保留同页的纵向位置，坏图不写入，成功换页后可重试保存',()=>{
+   const h=ordinary();h.page.dataset.jmReady='1';h.flush();h.watch();
+   assert.equal(h.slider.current.swiper.activeIndex,2);
+   assert.deepEqual(h.pos(),{p:2,f:.45});
+   h.slider.current.swiper.activeIndex=3;
+   Object.assign(h.page.dataset,{jmIndex:'3',jmReady:'0'});
+   h.watch();h.emit('pagehide');assert.deepEqual(h.pos(),{p:2,f:.45});
+   h.page.dataset.jmReady='1';h.block(true);h.watch();assert.equal(h.writes,0);
+   h.block(false);h.watch();h.watch();h.cleanup();
+   assert.deepEqual(h.pos(),{p:3,f:0});assert.equal(h.writes,1);
+ });
+ await test('纵向续读等待慢图，超时后图片显示成功仍能恢复页内位置',()=>{
+   const h=ordinary(true);h.flush();h.emit('pagehide');
+   assert.deepEqual(h.pos(),{p:2,f:.45});assert.equal(h.top,-120);
+   h.page.dataset.jmReady='1';h.books.pageReady(13,2);h.flush();assert.equal(h.top,-270);
+   h.cleanup();assert.deepEqual(h.pos(),{p:2,f:.45});
+ });
+ await test('慢图返回前用滑块或音量键跳页，不会被拉回原处',()=>{
+   const h=ordinary(true);h.flush();h.books.positionInput();
+   h.page.dataset.jmReady='1';h.books.pageReady(13,2);h.flush();
+   assert.equal(h.top,-120);
+   h.page.dataset.jmIndex='3';h.emit('scroll');h.flush();h.cleanup();
+   assert.deepEqual(h.pos(),{p:3,f:.2});
+ });
+ await test('纵向翻页时跳过占位图、其他章节和异常页码，显示有效页后继续保存',()=>{
+   const h=ordinary(true);h.emit('touchmove');h.emit('wheel');
+   for(const [jmChapter,jmIndex,jmReady] of [['13','1','0'],['14','0','1'],['13','4','1'],['13','','1']]){
+     Object.assign(h.page.dataset,{jmChapter,jmIndex,jmReady});
+     h.emit('scroll');h.flush();h.emit('pagehide');assert.deepEqual(h.pos(),{p:2,f:.45});
+   }
+   h.page.dataset.jmIndex='1';h.books.pageReady(13,1);h.flush();
+   assert.deepEqual(h.pos(),{p:1,f:.2});h.cleanup();
+ });
+ await test('切换账号或销毁翻页控件后，旧阅读页不再写入',()=>{
+   for(const change of [h=>h.bind(9),h=>{h.slider.current.swiper.destroyed=true},h=>{h.slider.current=null}]){
+     const h=ordinary();h.flush();h.slider.current.swiper.activeIndex=3;
+     Object.assign(h.page.dataset,{jmIndex:'3',jmReady:'1'});
+     change(h);h.watch();h.emit('pagehide');h.cleanup();
+     assert.deepEqual(h.pos(),{p:2,f:.45});assert.equal(h.writes,0);
+   }
+ });
+ await test('普通阅读器在图片绘制完成后标记当前章节和页码',()=>{
+   const s=read('static/js/2914.f2beecca.chunk.js');
+   for(const pattern of ['"data-jm-chapter":s','"data-jm-ready":p','window.JMBooks.pageReady(s,e.index)',
+     'onRenderStateChange:Ue},t.image)','window.JMBooks.positionInput()'])assert.ok(s.includes(pattern),pattern);
+ });
  await test('原包定义的爱心最多排序与纯爱标签查询一致',async()=>{
    assert.match(read('static/js/'+fs.readdirSync(path.join(process.argv[2],'static/js')).find(x=>x.startsWith('5255.'))),/cat_sort.mostHearts"\),key:"tf"/);
    const h=fixture(),v=await h.plus.search(h.api,1);
