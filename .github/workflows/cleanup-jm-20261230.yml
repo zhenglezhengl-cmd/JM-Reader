@@ -1,0 +1,81 @@
+name: Clean up ten superseded JM releases
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/cleanup-jm-20261230.yml']
+permissions:
+  contents: write
+jobs:
+  cleanup:
+    if: github.repository == 'zhenglezhengl-cmd/JM-Reader' && github.event.before == '6eb723472df480a6c4d5796933cb2120e543f7f3' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Verify current assets and remove only the listed releases and tags
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -u - <<'PY'
+          import hashlib, json, os, subprocess
+          
+          repo = 'zhenglezhengl-cmd/JM-Reader'
+          assert os.environ['GITHUB_REPOSITORY'] == repo
+          targets = [
+              ["v2.2.1",498375381,"c8d88203623f14099e54b2efe367a91077084641",[946270183,946270184,946270191,946270192,946270196]],
+              ["v2.2.0",498361906,"e1cd466602651f4c4a8cc7c4c2feca129b6552cd",[946200072,946200074,946200077,946200078,946200079]],
+              ["v2.1.19",498334451,"d05dfe7d1572db538c0249b91fe86a671b4530e0",[946052510,946052512,946052521,946052524,946052526]],
+              ["v2.1.18",498133335,"f2b802f6ff54c132a3b8b4186f5c711e71830cc7",[944978692,944978696,944978697,944978698,944978699]],
+              ["v2.1.17",498123797,"cc73961e324570e864676a3fe7636e8c96f6060c",[944928270,944928271,944928273,944928279,944928285]],
+              ["v2.1.16",498110518,"9f72dc2f4a05f526ad23040d50a72ca4c165dfeb",[944852065,944852069,944852072,944852074,944852075]],
+              ["v2.1.15-fix5",497946076,"a752d58820c551e6d3d193d1625b63670b6d675b",[943942623,943942626,943942629,943942635,943942637]],
+              ["v2.1.15-fix4",497923356,"2b15e3b7d1efe2cf933ec7e3d4bac051f85f700f",[943822477,943822483,943822484,943822486,943822488]],
+              ["v2.1.15-fix3",497902527,"1dfcf11747987cc9b346cca88284667831e4af60",[943704828,943704829,943704830,943704833,943704834]],
+              ["v2.1.15",492890447,"c045fe82a7c24a48071607c8165724af1382e678",[921787461,921836576,921836671]],
+          ]
+          def gh(path, *args, data=None):
+              return subprocess.check_output(['gh','api','repos/'+repo+'/'+path,*args],input=data)
+          
+          def get(path):
+              return json.loads(gh(path))
+          
+          def ref(tag):
+              return get('git/ref/tags/'+tag)['object']['sha']
+          
+          def check_latest():
+              current = get('releases/latest')
+              assert current['id'] == 500766637 and current['tag_name'] == 'v2.2.2'
+              assert ref('v2.2.2') == 'a7503e3abd6bfddb778cc0b83fb55ed2ae1b27d0'
+              assert sorted(a['id'] for a in current['assets']) == [958057659,958057660,958057661,958057662,958057664]
+              return current
+          
+          release = check_latest()
+          for asset in release['assets']:
+              raw = gh('releases/assets/'+str(asset['id']), '-H','Accept: application/octet-stream')
+              assert 'sha256:'+hashlib.sha256(raw).hexdigest() == asset['digest']
+              print('Verified',asset['name'],len(raw),flush=True)
+          base = gh('git/blobs/f88194bf95adbe68c792575f22cfa82832d799d8','-H','Accept: application/vnd.github.raw+json')
+          assert hashlib.sha256(base).hexdigest() == '5327c8a2b6fa2c2ac0d9af9c194a4a3cec7e85f73fc0ec6388b83c6fc35ce789'
+          print('Verified build input',flush=True)
+          def check_target(tag, rid, sha, ids):
+              assert tag != 'v2.2.2' and rid != 500766637
+              assert ref(tag) == sha
+              item = get('releases/'+str(rid))
+              assert item['tag_name'] == tag and not item['immutable']
+              assert sorted(a['id'] for a in item['assets']) == ids
+          
+          for target in targets:
+              check_target(*target)
+          for tag, rid, sha, ids in targets:
+              check_target(tag, rid, sha, ids)
+              gh('releases/'+str(rid), '-X', 'DELETE')
+              assert ref(tag) == sha
+              gh('git/refs/tags/'+tag, '-X', 'DELETE')
+              print('Removed',tag,len(ids),'assets',flush=True)
+          current = check_latest()
+          link = ' · [旧版 2.2.1](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.2.1)'
+          if current['body'] == release['body'] and current['body'].count(link) == 1:
+              body = current['body'].replace(link, '')
+              gh('releases/500766637', '-X','PATCH','--input','-',data=json.dumps({'body':body}).encode())
+              assert check_latest()['body'].strip() == body.strip()
+          PY
