@@ -499,6 +499,8 @@ const root=process.argv[2],read=f=>fs.readFileSync(path.join(root,f),"utf8");
      const data={list:[101,102,103].map(id=>({id,name:"样书"+id})),folder_list:[{FID:"22",name:"长篇"}],
        jmSource:{owner:"42",paged:false,folder_id:"21",o:"mr",page:1}};
      window.writes=[];
+     // Like the app's modal layer, the fixture must sit above the sticky batch toolbar.
+     const modal={ref:node=>{if(node&&!node.open)node.showModal()}};
      function Batch(){
        const [edit,setEdit]=R.useState({edit:false,folder_id:"21",folder_name:"短篇",o:"mr"});
        const [dialogs,dialog]=R.useState({}),[notice,notify]=R.useState("");
@@ -509,8 +511,8 @@ const root=process.argv[2],read=f=>fs.readFileSync(path.join(root,f),"utf8");
          move:async (folder,ids)=>{writes.push(["move",folder.folder_id,ids]);return {status:"ok"}}});
        const d=m.moveProps;
        return h("div",{className:m.wrapper},m.toolbar,h("p",null,notice),
-         edit.alert&&h("button",{onClick:()=>m.alertProps.handleAction("mark",edit.aid)},edit.message),
-         dialogs.folder&&h("div",null,
+         edit.alert&&h("dialog",modal,h("button",{onClick:()=>m.alertProps.handleAction("mark",edit.aid)},edit.message)),
+         dialogs.folder&&h("dialog",modal,
            h("button",{onClick:()=>d.setEditFolder({folder_id:"22",folder_name:"长篇"})},"选择长篇"),
            // Production move dialogs close first, then confirm within this same event.
            d.editFolder.folder_id&&h("button",{onClick:()=>{
