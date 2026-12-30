@@ -135,7 +135,7 @@ async function suite(){
   });
   function services(h){
     const ctx=h.context,net=h.net;
-    const src=read('jm-shelf.js').split('// JMComic 2.2.2. Keep diagnostic')[1];
+    const src=read('jm-shelf.js').split('// JMComic 2.2.3. Keep diagnostic')[1];
     vm.runInContext(src.slice(src.indexOf('(()=>{')).replace('Object.assign(plus,{','Object.assign(plus,{release,check,summary,testImages,state:()=>({imageText,download:offer?.url||"",updateText}),'),ctx);
     const p=ctx.JMPlus,images=[];
     const cfg={hostReady:true,host:net.snapshot().active,imgSource:'1',app_img_shunt:'1',lang:'TW',setting:{img_host:'https://slow.example.org',app_shunts:[{key:0},{key:1},{key:2},{key:3},{key:2}]}};
@@ -174,27 +174,27 @@ async function suite(){
     const start=h.now();await h.wait(x.p.testImages());assert.ok(h.now()-start<=6800);
     assert.equal(x.current(),'1');assert.match(x.p.state().imageText,/保留/);await h.wait(h.request());
   });
-  const versionData=(v='2.2.3')=>{
+  const versionData=(v='2.2.4')=>{
     const name='JMComic-'+v+'.apk';
     return {tag_name:'v'+v,draft:false,prerelease:false,assets:[{name,state:'uploaded',size:5300000,
       browser_download_url:'https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v'+v+'/'+name}]}
   };
   await test('GitHub 正式版按数字比较，拒绝草稿、测试版、降级和异站附件',async()=>{
     const h=simulate();await h.boot();const {p}=services(h);
-    assert.equal(p.release(versionData('2.2.2')),null);assert.equal(p.release(versionData('2.1.9')),null);
+    assert.equal(p.release(versionData('2.2.3')),null);assert.equal(p.release(versionData('2.1.9')),null);
     assert.equal(p.release(versionData('2.10.0')).version,'2.10.0');
     for(const flag of ['draft','prerelease'])assert.throws(()=>p.release({...versionData(),[flag]:true}));
     const data=versionData();data.assets[0].browser_download_url='https://bad.example.org/';assert.throws(()=>p.release(data));
-    const corrupt=versionData('2.2.2');corrupt.assets=[];assert.throws(()=>p.release(corrupt));
-    assert.throws(()=>p.release({...versionData(),tag_name:['v2.2.3']}));
+    const corrupt=versionData('2.2.3');corrupt.assets=[];assert.throws(()=>p.release(corrupt));
+    assert.throws(()=>p.release({...versionData(),tag_name:['v2.2.4']}));
     for(const size of [0,-1,12.5,'5300000',true]){
       const invalid=versionData();invalid.assets[0].size=size;assert.throws(()=>p.release(invalid));
     }
-    assert.throws(()=>p.release(versionData('2.2.3-beta')));
+    assert.throws(()=>p.release(versionData('2.2.4-beta')));
   });
   await test('自动更新查询合并且限频，手动检查不受限，下载只指向本仓库',async()=>{
     const h=simulate();await h.boot();const {p}=services(h);
-    h.behaviour.probe=()=>({body:versionData('2.2.2')});
+    h.behaviour.probe=()=>({body:versionData('2.2.3')});
     const q=p.check();assert.equal(p.check(),q);await h.wait(q);assert.equal(p.check(),undefined);
     const r=h.records.at(-1);assert.equal(r.href,'https://api.github.com/repos/zhenglezhengl-cmd/JM-Reader/releases/latest');
     assert.equal(r.opts.credentials,'omit');h.behaviour.probe=()=>({body:versionData()});
@@ -225,7 +225,7 @@ async function suite(){
   await test('更新源全部失败时保留上次的已验证链接，不接受外部下载地址',async()=>{
     const h=simulate();await h.boot();const {p}=services(h);
     h.behaviour.probe=()=>({body:versionData()});await h.wait(p.check(true));
-    const fake=versionData('2.3.0');fake.assets[0].browser_download_url='https://bad.example.org/2.2.2.apk';
+    const fake=versionData('2.3.0');fake.assets[0].browser_download_url='https://bad.example.org/2.2.3.apk';
     h.behaviour.probe=()=>({body:fake});await h.wait(p.check(true));
     assert.equal(p.state().download,versionData().assets[0].browser_download_url);assert.match(p.state().updateText,/保留/);
   });
@@ -235,7 +235,7 @@ async function suite(){
     const h=simulate();await h.boot();const {p}=services(h);
     const high=versionData('2.10.0');
     h.behaviour.probe=()=>({body:high});await h.wait(p.check(true));
-    for(const version of ['2.2.2','2.9.9']){
+    for(const version of ['2.2.3','2.9.9']){
       h.behaviour.probe=({host})=>host==='api.github.com'?{status:429,retryAfter:'120'}:{body:versionData(version)};
       await h.wait(p.check(true));assert.equal(p.state().download,high.assets[0].browser_download_url);
       assert.match(p.state().updateText,/2\.10\.0/);assert.match(p.state().updateText,/保留/);
@@ -243,14 +243,14 @@ async function suite(){
     }
     assert.equal(updateRequests(h).filter(r=>r.host==='api.github.com').length,2);
     await advance(h,301000);
-    h.behaviour.probe=()=>({body:versionData('2.2.2')});await h.wait(p.check());
+    h.behaviour.probe=()=>({body:versionData('2.2.3')});await h.wait(p.check());
     assert.equal(p.state().download,'');assert.equal(h.storage.get('jm.update.new'),'');
     assert.match(p.state().updateText,/最新正式版/);
   });
   await test('备用源未发现新版不沿用六小时缓存，回到前台能查到刚发布的版本',async()=>{
     const h=simulate();await h.boot();const {p}=services(h);
     h.storage.set('jm.update.checked',String(h.context.Date.now()));
-    h.behaviour.probe=({host})=>host==='api.github.com'?{status:403}:{body:versionData('2.2.2')};
+    h.behaviour.probe=({host})=>host==='api.github.com'?{status:403}:{body:versionData('2.2.3')};
     await h.wait(p.check(true));assert.equal(p.state().download,'');
     assert.match(p.state().updateText,/备用清单/);
     await advance(h,1000);assert.equal(p.check(),undefined);
@@ -261,7 +261,7 @@ async function suite(){
   await test('限流期内备用清单可以升级，冷启动不从本地缓存拼接下载链接',async()=>{
     const h=simulate();await h.boot();const {p}=services(h);
     h.storage.set('jm.update.new','999.0.0');h.storage.set('jm.update.retryAfter',String(h.context.Date.now()+900000));
-    h.behaviour.probe=()=>({body:versionData('2.2.2')});await h.wait(p.check());assert.equal(p.state().download,'');
+    h.behaviour.probe=()=>({body:versionData('2.2.3')});await h.wait(p.check());assert.equal(p.state().download,'');
     await advance(h,301000);
     h.behaviour.probe=({host})=>host==='raw.githubusercontent.com'?{status:503}:{body:versionData()};
     await h.wait(p.check());assert.equal(p.state().download,versionData().assets[0].browser_download_url);
@@ -274,7 +274,7 @@ async function suite(){
   }
   await test('离线点击检查更新不发请求，联网后自动补查一次并绕过旧的无更新缓存',async()=>{
     const h=simulate();await h.boot();const {p}=services(h),cleanup=listenForUpdates(p);
-    h.behaviour.probe=()=>({body:versionData('2.2.2')});await h.wait(p.check(true));
+    h.behaviour.probe=()=>({body:versionData('2.2.3')});await h.wait(p.check(true));
     h.context.navigator.onLine=false;h.emit('offline');await h.wait(p.check(true));
     assert.equal(updateRequests(h).length,1);assert.match(p.state().updateText,/恢复后/);
     h.behaviour.probe=()=>({body:versionData()});

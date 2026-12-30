@@ -19,8 +19,8 @@ async function verify(reason){
  const flat=n=>!n?[]:Array.isArray(n)?n.flatMap(flat):[n,...(n.children?flat(n.children):[])];
  ctx.JMPlus.useServices(R,{hostReady:true,setting:{}},()=>{});tasks.shift()();await new Promise(r=>setTimeout(r,200));
  assert.equal(requests.length,2);
- assert.equal(store.get("jm.update.new"),"2.2.2");
+ assert.equal(store.get("jm.update.new"),process.argv[4]||"2.2.3");
  assert.ok(flat(ctx.JMPlus.Tools({R})).find(n=>n.type==='a'&&n.props.href===latest.assets[0].browser_download_url));
- console.log('PASS 2.2.1 备用清单',reason)
+ console.log('PASS 旧版备用清单',reason)
 }
 (async()=>{await verify(403);await verify('timeout')})().catch(e=>{console.error(e);process.exitCode=1})

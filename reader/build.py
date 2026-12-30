@@ -11,8 +11,8 @@ STABLE='app.local.jmreader.books'
 PREVIEW='app.local.jmreader.trial'
 TITLE='JM 阅藏'
 LABEL='JMComic 2.2'
-VERSION='2.2.2'
-VERSION_CODE=20202
+VERSION='2.2.3'
+VERSION_CODE=20203
 def label_for(app):
     return 'JMComic 预览' if app==PREVIEW else LABEL
 SKIP={'META-INF/MANIFEST.MF','META-INF/FILTER.RSA','META-INF/FILTER.SF'}

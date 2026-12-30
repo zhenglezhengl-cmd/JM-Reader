@@ -84,7 +84,7 @@ def extra(k,s):
         s=span(s,',L=null===g||void 0===g||null===(t=g.link)', ';return(0,K.jsx)(K.Fragment','')
         s=span(s,'Array.isArray(y)&&y.map(((e,t)=>(0,K.jsxs)("li",','Array.isArray(_[2].setting)','')
         s=span(s,';const n=await h((0,wt.pC)({lang:s,ipcountry:s,v:c.ad_cache_version}', '},showSnackbar:u,setConfig:m','')
-        s=one(s,'children:["v","2.1.15"]','children:["v","2.2.2"]')
+        s=one(s,'children:["v","2.1.15"]','children:["v","2.2.3"]')
         s=one(s,'children:[(0,K.jsx)("ul",{className:"pt-1 text-base"', 'children:[(0,K.jsx)(window.JMPlus.Settings,{R:i,Link:jmLink}),(0,K.jsx)("ul",{className:"pt-1 text-base"')
     if k in ('9827','9630'):
         import re

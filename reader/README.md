@@ -1,10 +1,10 @@
-# JMComic 2.2.2 正式版
+# JMComic 2.2.3 开发版
 
 从仓库的 [2.2.1 维护补丁](../v2.2.1) 提取构建脚本、源码及测试。沿用 [上游许可](UPSTREAM-LICENSE.txt) 和[原作者署名](../README.md#原作者与来源)。仅限成年人使用。
 
 ## 开发分支 · 检查更新、下载恢复与离线选章
 
-以 2.2.2 为基准。正式版安装包和更新清单保持原样。
+以 2.2.2 为基准，版本号递增为 20203。此分支用于开发验证，正式版安装包和更新清单保持原样。
 
 - **检查更新**　GitHub 暂时不可用时，如果备用清单还没同步，会保留本次打开应用后已确认的新版链接，并标明原因。主源恢复后以 GitHub Latest 为准。备用清单未发现新版时，间隔 5 分钟再回到前台即可自动复查。手动检查随时可用，限流期内只查备用源。
 - **断网恢复**　离线点「检查更新」或查询中途断网，联网后会在前台自动补查一次。上一次中断的请求不会覆盖新结果。
@@ -41,7 +41,7 @@ python3 build.py "$base" preview.apk --preview
 python3 tests/check.py "$base" preview.apk
 ```
 
-`--preview` 使用独立包名 `app.local.jmreader.trial` 和桌面名称「JMComic 预览」。安装前需签名。可与正式版共存，登录、下载和阅读进度分开保存。请保留正式版及其数据。省略该参数会生成正式包名 `app.local.jmreader.books` 的未签名构建，桌面显示「JMComic 2.2」。从此版本起使用新证书，不能覆盖 2.2.1 及更早版。升级时请保留旧应用，本机数据不会自动迁移。版本号为 20202。
+`--preview` 使用独立包名 `app.local.jmreader.trial` 和桌面名称「JMComic 预览」。安装前需签名。可与正式版共存，登录、下载和阅读进度分开保存。请保留正式版及其数据。省略该参数会生成正式包名 `app.local.jmreader.books` 的未签名构建，桌面显示「JMComic 2.2」。2.2.2 及以后须沿用同一发布签名，不能覆盖 2.2.1 及更早版。请保留旧应用，本机数据不会自动迁移。
 
 开发检查还会用 Android SDK 验证仓库内已签名的 2.2.2 正式包，核对包名、版本、证书指纹与对齐。旧的本地脚本假设 v2 签名不含附加属性，遇到带 v3 签名的正式包会误报。现在由 `apksigner` 验证签名。将 Android SDK Build Tools 和 JDK 加入 PATH 后可在本目录复核。
 
@@ -49,7 +49,25 @@ python3 tests/check.py "$base" preview.apk
 python3 tests/verify.py ../v2.2.2/JMComic-2.2.2.apk --version 2.2.2 --code 20202
 ```
 
-此检查只使用公开的安装包和证书指纹。发布新版时仍需用同一项目私钥签名，并对实际发布包单独验签。
+此检查只使用公开的安装包和证书指纹。开发检查还会用正式包名构建未签名的候选包，取出已发布 2.2.2 的原始更新脚本，模拟自动检查、手动检查、主源 403 和超时。模拟清单仅存在于临时目录，无法证明安卓允许覆盖安装。
+
+```sh
+python3 tests/signing.py
+python3 build.py ../v2.1.15/JM-Reader-2.1.15.apk unsigned.apk
+python3 tests/upgrade.py unsigned.apk --unsigned
+```
+
+### 正式签名与覆盖升级
+
+仅在可信的本机、已复核的代码上运行。使用仓库外已有的、获得授权的项目密钥库。JDK 和 Android SDK 在本地提示输入口令。请勿将密钥、密码、恢复记录或真实用户数据提交到仓库。开发工作流不会读取密钥或自动生成替代签名。
+
+```sh
+python3 sign_release.py "$JM_KEYSTORE_PATH" "$NEW_OUTPUT_DIRECTORY"
+```
+
+签名前检查是否有且仅有一个私钥条目与 2.2.2 的公开证书指纹匹配。只有公钥证书、证书不匹配或输出目录已存在时会中止。正式包还须通过 APK 验签、包名及版本检查、内容比对和旧版更新模拟，随后才输出 APK 和对应 ZIP。此命令不上传附件。另需按[发布约定](../.github/RELEASING.md)核验维护补丁、说明、校验文件和发布结果。
+
+### 浏览器回归
 
 Chromium 回归使用安装包内的脚本、模拟数据和浏览器的 IndexedDB。运行前安装 playwright-core 1.54.2，并指定本机 Chromium 可执行文件。
 
@@ -60,4 +78,4 @@ python3 -m zipfile -e preview.apk "$work"
 CHROME="$(command -v google-chrome)" node tests/browser.cjs "$work/assets/public"
 ```
 
-本次正式包通过 238 项离线检查、19 组 Chromium 测试和签名、对齐校验。另用模拟更新清单验证 2.2.1 的自动和手动检查更新。尚未在 Android 真机上验证安装、登录、真实网络和后台恢复。
+此前的 2.2.2 正式包通过 238 项离线检查、19 组 Chromium 测试和签名、对齐校验。另用模拟更新清单验证 2.2.1 的自动和手动检查更新。尚未在 Android 真机上验证安装、登录、真实网络和后台恢复。

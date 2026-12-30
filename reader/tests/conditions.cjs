@@ -3,7 +3,7 @@ const fs=require("node:fs"),assert=require("node:assert/strict");
 const helpers=fs.readFileSync(__dirname+"/network.cjs","utf8").split("let count=0;")[0];
 const simulate=new Function("require","process",helpers+";return simulate")(require,process);
 const previous=process.argv[3]==='previous';
-const next=previous?'2.2.2':'2.2.3',name='JMComic-'+next+'.apk';
+const next=previous?'2.2.2':'2.2.4',name='JMComic-'+next+'.apk';
 const href='https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v'+next+'/'+name;
 const data={draft:false,prerelease:false,tag_name:'v'+next,assets:[{name,state:"uploaded",size:5e6,browser_download_url:href}]};
 (async()=>{
