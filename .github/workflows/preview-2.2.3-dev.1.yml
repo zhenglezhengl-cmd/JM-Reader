@@ -1,0 +1,137 @@
+name: JMComic 2.2.3 development preview 1
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/preview-2.2.3-dev.1.yml']
+permissions:
+  contents: read
+env:
+  SOURCE: '4849d05041a3ac334b556bda0e80be4a3600eab1'
+  TAG: 'v2.2.3-dev.1'
+  FILE: 'JMComic-2.2.3-dev.1'
+jobs:
+  build:
+    if: github.repository == 'zhenglezhengl-cmd/JM-Reader' && github.event.before == 'b934ad4ade5d82c0d95e6e537ed61a1f949ba670'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+          sparse-checkout: |
+            reader
+            v2.1.15
+      - name: Build and test the independent preview package
+        working-directory: reader
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          base=../v2.1.15/JM-Reader-2.1.15.apk
+          python3 build.py "$base" preview.apk --preview
+          python3 tests/check.py "$base" preview.apk
+          npm install --prefix "$RUNNER_TEMP/web" --no-audit --no-fund --ignore-scripts --no-package-lock --no-save playwright-core@1.54.2
+          unzip -q preview.apk 'assets/public/*.js' 'assets/public/*.css' -d "$RUNNER_TEMP/web"
+          NODE_PATH="$RUNNER_TEMP/web/node_modules" CHROME="$(command -v google-chrome)" node tests/browser.cjs "$RUNNER_TEMP/web/assets/public"
+      - name: Sign with a disposable preview-only certificate and verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          export PATH="$tools:$PATH"
+          mkdir out
+          cp UPSTREAM-LICENSE.txt out/
+          echo '53e5d19ca30e19ba2638904ab627927812e4b33ae2f4ec4a4ecccb14d1603874  out/UPSTREAM-LICENSE.txt' | sha256sum -c -
+          git archive --format=zip -o "out/$FILE-patch.zip" "$SOURCE" reader
+          ks="$(mktemp -d)/preview.p12"
+          trap 'rm -f "$ks"' EXIT
+          export PREVIEW_PASS="$(openssl rand -hex 32)"
+          keytool -genkeypair -keystore "$ks" -storetype PKCS12 -alias preview -storepass:env PREVIEW_PASS -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=JMComic Preview 2.2.3 dev 1"
+          zipalign -f 4 reader/preview.apk aligned.apk
+          apksigner sign --ks "$ks" --ks-key-alias preview --ks-pass env:PREVIEW_PASS --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false --out "out/$FILE.apk" aligned.apk
+          keytool -exportcert -keystore "$ks" -alias preview -storepass:env PREVIEW_PASS -file preview.der
+          unset PREVIEW_PASS
+          cd out
+          zipalign -c 4 "$FILE.apk"
+          apksigner verify --verbose --print-certs "$FILE.apk" | tee ../report.txt
+          grep -Fx 'Verified using v2 scheme (APK Signature Scheme v2): true' ../report.txt
+          grep -Fx 'Number of signers: 1' ../report.txt
+          cert="$(sha256sum ../preview.der | cut -d' ' -f1)"
+          grep -F "certificate SHA-256 digest: $cert" ../report.txt
+          aapt dump badging "$FILE.apk" > ../badging.txt
+          grep -F "package: name='app.local.jmreader.trial' versionCode='20203' versionName='2.2.3'" ../badging.txt
+          grep -F 'JMComic 预览' ../badging.txt | head -1 || grep -qF 'JMComic 预览' ../badging.txt
+          zip -q "$FILE.zip" "$FILE.apk"
+          unzip -p "$FILE.zip" "$FILE.apk" | cmp - "$FILE.apk"
+          unzip -tq "$FILE-patch.zip"
+          sha256sum "$FILE.apk" "$FILE.zip" "$FILE-patch.zip" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          echo "cert=$cert" >> "$GITHUB_OUTPUT"
+        id: sign
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tested-preview
+          path: out/*
+          retention-days: 1
+          if-no-files-found: error
+    outputs:
+      cert: ${{ steps.sign.outputs.cert }}
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: tested-preview
+          path: out
+      - name: Publish prerelease only, keeping the stable channel unchanged
+        working-directory: out
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CERT: ${{ needs.build.outputs.cert }}
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS.txt
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, re, subprocess
+          from pathlib import Path
+          repo, tag, sha, name, cert = [os.environ[k] for k in ('GITHUB_REPOSITORY','TAG','SOURCE','FILE','CERT')]
+          assert repo == 'zhenglezhengl-cmd/JM-Reader' and tag == 'v2.2.3-dev.1' and sha == '4849d05041a3ac334b556bda0e80be4a3600eab1'
+          assert re.fullmatch('[a-f0-9]{64}',cert)
+          def gh(*args):
+              return subprocess.check_output(['gh',*args])
+          def api(suffix,*args):
+              return json.loads(gh('api',f'repos/{repo}/'+suffix,*args))
+          assert api('releases/latest')['id'] == 500766637
+          assert api('git/ref/heads/dev/reader')['object']['sha'] == sha
+          assert not api('git/matching-refs/tags/'+tag)
+          assert not any(r['tag_name'] == tag for r in api('releases?per_page=100'))
+          files = [name+'.apk', name+'.zip', name+'-patch.zip','SHA256SUMS.txt','UPSTREAM-LICENSE.txt']
+          assert sorted(p.name for p in Path('.').iterdir()) == sorted(files)
+          def digest(p):
+              return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+          notes = "# JMComic 2.2.3 开发预览版 1\n\n**[下载 Android 预览版 APK](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.2.3-dev.1/JMComic-2.2.3-dev.1.apk)** · [备用 ZIP](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.2.3-dev.1/JMComic-2.2.3-dev.1.zip) · [校验值](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.2.3-dev.1/SHA256SUMS.txt) · [正式版](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/latest)\n\n安装后桌面显示「JMComic 预览」。包名 `app.local.jmreader.trial`，版本号 20203。可与 2.2.2 正式版共存，需要单独登录，不会迁移原应用的下载、进度和设置。请保留正式版及其数据。\n\n本包使用一次性预览签名，后续预览版不能用其他签名直接覆盖安装。若手机已有同包名且签名不同的预览版，请先保留需要的数据。卸载会清除该预览版本机数据。\n\n## 本次适合试用的功能\n\n- **阅读进度**　普通阅读器等待目标图片显示后再记录位置。慢图、换章或切换账号时，旧页面不会再覆盖有效书签。\n- **下载恢复**　重新打开应用后点「继续」，只补缺页和损坏的图片。存储不足时会暂停下载，腾出空间后可继续。\n- **离线选章**　阅读时从底栏进入目录。下一话已下载且话号相邻时才连续阅读，缺章时给出提示。\n- **收藏与筛选**　切换账号或收藏夹后，旧的批量操作确认框会失效。置顶保存失败时可以重试。\n- **检查更新**　断网时中断的检查会在联网回到前台后补查。正式版的更新通道保持不变。\n\n## 验证范围\n\n已完成离线检查、Chromium 模拟回归、APK 签名和对齐校验。尚未在 Android 真机上验证安装、登录、实际下载和后台恢复。仅限成年人使用。\n\n[开发提交 4849d05](https://github.com/zhenglezhengl-cmd/JM-Reader/commit/4849d05041a3ac334b556bda0e80be4a3600eab1) · [开发说明](https://github.com/zhenglezhengl-cmd/JM-Reader/blob/4849d05041a3ac334b556bda0e80be4a3600eab1/reader/README.md) · [反馈问题](https://github.com/zhenglezhengl-cmd/JM-Reader/issues)\n\n基于 Tom6814 及贡献者维护的 [JMComic3-APK-NO-Ads v2.1.15](https://github.com/Tom6814/JMComic3-APK-NO-Ads/releases/tag/v2.1.15)。上游 MIT 许可证署名 Copyright (c) 2026 Silver whale，原文见附件 UPSTREAM-LICENSE.txt。"
+          notes += '\n\nAPK SHA-256 `'+digest(files[0])+'`\n\n预览签名证书 SHA-256 `'+cert+'`'
+          draft = api('releases','-X','POST','-f','tag_name='+tag,'-f','target_commitish='+sha,'-f','name=JMComic 2.2.3 开发预览版 1 · 续读、离线选章与下载恢复','-f','body='+notes,'-F','draft=true','-F','prerelease=true','-f','make_latest=false')
+          rid = 'releases/'+str(draft['id'])
+          assert draft['draft'] and draft['prerelease'] and draft['tag_name']==tag
+          gh('release','upload',tag,*files,'--repo',repo)
+          def check(r):
+              assert r['tag_name']==tag and r['prerelease']
+              assert sorted(a['name'] for a in r['assets']) == sorted(files)
+              for a in r['assets']:
+                  assert a['state']=='uploaded' and a['digest']=='sha256:'+digest(a['name'])
+                  assert a['size']==Path(a['name']).stat().st_size
+          check(api(rid))
+          public = api(rid,'-X','PATCH','-F','draft=false','-F','prerelease=true','-f','make_latest=false')
+          check(public)
+          assert not public['draft']
+          assert api('git/ref/tags/'+tag)['object']['sha']==sha
+          assert api('releases/latest')['id']==500766637
+          print(public['html_url'])
+          PY
