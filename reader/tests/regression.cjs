@@ -21,10 +21,14 @@ const posts=h=>h.calls.filter(x=>x[0]==='POST');
 const change=(h,name,value)=>{h.find(name).onChange({currentTarget:{value}});h.render()};
 const last=h=>h.calls.at(-1)[1];
 const selected=h=>h.cards().editFolder.aid;
+const pinButton=(h,id)=>h.cards().jmShelf.pin(h.cards().list.find(book=>book.id===id)).props;
+const tapPin=button=>button.onClick({preventDefault(){},stopPropagation(){}});
+const pin=(h,id)=>{tapPin(pinButton(h,id));h.render()};
 async function suite(k) {
  const run=(name,fn)=>test(k+' / '+name,fn);
  const pageKey=k==='comic'?'favoriteLoadMore':'novelFavoriteLoadMore';
  const readKey=k==='comic'?'read':'novelRead';
+ const pins='jm.reader.stars.1.'+k+'.7';
  const filterKey=k+'FavoriteFilter';
  const field=k==='comic'?'aid':'nid';
  await run('返回详情来源页时恢复搜索、筛选和标题排序',async()=>{
@@ -142,6 +146,77 @@ async function suite(k) {
    assert.equal(h.cards().list[0].id,3);h.click('切换网格');h.unmount();await h.wait();
    assert.ok(h.find('切换列表'));h.click('置顶');assert.equal(h.cards().list.length,1);
    h.changeUser(9);await h.wait();assert.equal(h.cards().list.length,0);assert.equal(h.calls.length,2);
+ });
+ await run('旧收藏页只变更所点作品，不覆盖其他页的置顶或恢复已取消项',async()=>{
+   const h=instance(k);h.localStorage.setItem(pins,'["1","2"]');await h.wait();
+   h.localStorage.setItem(pins,'["2","4"]');pin(h,3);
+   assert.deepEqual(JSON.parse(h.localStorage.getItem(pins)),['2','4','3']);
+   h.localStorage.setItem(pins,'["3","5"]');pin(h,2);
+   assert.deepEqual(JSON.parse(h.localStorage.getItem(pins)),['3','5']);
+   h.click('置顶');assert.deepEqual(Array.from(h.cards().list,b=>b.id),[3,5]);
+   assert.equal(h.calls.length,1);
+ });
+ await run('无法读取置顶时不写空快照，恢复读取后再编辑',async()=>{
+   const h=instance(k),get=h.localStorage.getItem;
+   h.localStorage.setItem(pins,'["7"]');
+   h.localStorage.getItem=key=>{if(key===pins)throw Error('denied');return get(key)};
+   await h.wait();pin(h,2);
+   assert.equal(get(pins),'["7"]');assert.ok(!pinButton(h,2)['aria-pressed']);
+   h.localStorage.getItem=get;h.click('重新读取置顶');
+   assert.ok(pinButton(h,7)['aria-pressed']);pin(h,2);
+   assert.deepEqual(JSON.parse(get(pins)),['7','2']);
+ });
+ await run('置顶格式错误时保留原文，不能用不完整的列表覆盖',async()=>{
+   const h=instance(k);h.localStorage.setItem(pins,'[null,"5"]');await h.wait();
+   assert.ok(pinButton(h,5)['aria-pressed']);
+   for(const bad of ['{','null','{}','[null,"5"]','[3,"1,2"]']){
+     h.localStorage.setItem(pins,bad);pin(h,4);
+     assert.equal(h.localStorage.getItem(pins),bad);assert.ok(pinButton(h,5)['aria-pressed']);
+   }
+   h.localStorage.setItem(pins,'[1,2]');h.click('重新读取置顶');pin(h,3);
+   assert.deepEqual(JSON.parse(h.localStorage.getItem(pins)),['1','2','3']);
+ });
+ await run('空间不足时保留临时增删，重试保存时合并其他页面的新置顶',async()=>{
+   const h=instance(k),write=h.localStorage.setItem;
+   write(pins,'["1","3"]');await h.wait();
+   h.localStorage.setItem=(key,v)=>{if(key===pins)throw Error('full');write(key,v)};
+   pin(h,1);pin(h,2);assert.ok(!pinButton(h,1)['aria-pressed']);assert.ok(pinButton(h,2)['aria-pressed']);
+   assert.equal(h.localStorage.getItem(pins),'["1","3"]');
+   write(pins,'["1","4"]');h.localStorage.setItem=write;h.click('重试保存置顶');
+   assert.deepEqual(JSON.parse(h.localStorage.getItem(pins)),['4','2']);
+   h.unmount();await h.wait();h.click('置顶');assert.deepEqual(Array.from(h.cards().list,b=>b.id),[2,4]);
+   assert.equal(posts(h).length,0);
+ });
+ await run('换账号后旧按钮失效，切回时重读本机置顶',async()=>{
+   const h=await open(k);pin(h,1);const old=pinButton(h,2);
+   h.changeUser(9);await h.wait();tapPin(old);h.render();
+   assert.equal(h.localStorage.getItem(pins),'["1"]');
+   assert.ok(!pinButton(h,1)['aria-pressed']);assert.ok(!pinButton(h,2)['aria-pressed']);
+   h.localStorage.setItem(pins,'["6"]');h.changeUser(7);await h.wait();
+   tapPin(old);assert.equal(h.localStorage.getItem(pins),'["6"]');
+   assert.ok(pinButton(h,6)['aria-pressed']);assert.ok(!pinButton(h,1)['aria-pressed']);
+ });
+ await run('未保存的置顶只属于本页，切换账号或卸载后重试按钮不能再写',async()=>{
+   const h=await open(k),write=h.localStorage.setItem;
+   h.localStorage.setItem=()=>{throw Error('full')};pin(h,4);const retry=h.find('重试保存置顶');
+   h.localStorage.setItem=write;h.changeUser(9);await h.wait();retry.onClick();
+   assert.ok(!pinButton(h,4)['aria-pressed']);assert.equal(h.localStorage.getItem(pins),null);
+   pin(h,6);const stale=pinButton(h,4);h.unmount();tapPin(stale);
+   assert.deepEqual(JSON.parse(h.localStorage.getItem(pins.slice(0,-1)+'9')),['6']);
+   assert.equal(h.localStorage.getItem(pins),null);
+ });
+ await run('置顶筛选返回前台时同步，批量勾选时不跳行，退出批量后刷新',async()=>{
+   const h=instance(k),events=new Map();
+   h.ctx.addEventListener=(name,fn)=>events.set(name,fn);
+   h.ctx.removeEventListener=(name,fn)=>{if(events.get(name)===fn)events.delete(name)};
+   await h.wait();h.click('置顶');
+   h.localStorage.setItem(pins,'["8"]');events.get('pageshow')?.();
+   assert.deepEqual(Array.from(h.cards().list,b=>b.id),[8]);batch(h);
+   h.localStorage.setItem(pins,'["9"]');events.get('storage')?.({key:pins});
+   assert.equal(selected(h),'8');assert.deepEqual(Array.from(h.cards().list,b=>b.id),[8]);
+   h.click('取消');assert.deepEqual(Array.from(h.cards().list,b=>b.id),[9]);
+   h.localStorage.removeItem(pins);events.get('storage')?.({key:null});
+   assert.equal(h.cards().list.length,0);assert.equal(h.calls.length,1);h.unmount();assert.equal(events.size,0);
  });
  await run('首次加载失败可手动恢复',async()=>{
    const h=instance(k);h.net.fail=true;await h.wait();assert.equal(h.cards().list.length,0);

@@ -447,8 +447,51 @@ const root=process.argv[2],read=f=>fs.readFileSync(path.join(root,f),"utf8");
    await draft.fill("星空");await click("添加");await visible("黑名单 · 2");
    assert.deepEqual(await readLists(),{follow:["晚风"],tag:["旅行",null],title:["星空"]});
    await other.evaluate(()=>localStorage.removeItem("jm.lists.v1"));await visible("黑名单 · 0");
-   await visible("尚未添加屏蔽规则");await other.close();assert.deepEqual(errors,[]);
+   await visible("尚未添加屏蔽规则");assert.deepEqual(errors,[]);
    console.log("PASS Browser: storage events refresh the list and an unreadable category stays protected");
+   // Mount the packaged shelf with a fixed list and another page sharing its storage.
+   await page.bringToFront();await boot();
+   const pinKey="jm.reader.stars.1.comic.42";
+   await page.evaluate(k=>{
+     localStorage.setItem(k,'["1","4"]');
+     const R=req(9950),dom=req(17119),h=R.createElement;
+     const data={list:[1,2,3,4].map(id=>({id,name:"样书"+id})),folder_list:[],
+       jmSource:{owner:"42",paged:false,folder_id:"",o:"mr",page:1}};
+     function Shelf(){
+       const [edit,setEdit]=R.useState({edit:false,folder_id:"",o:"mr"});
+       const model=JMShelf.use(R,{kind:"comic",data,edit,setEdit,user:{uid:42},loggedIn:true,
+         page:1,paged:false,setPage:()=>{}});
+       return h("div",{className:model.wrapper},model.toolbar,model.books.map(b=>
+         h("div",{key:b.id,style:{position:"relative",minHeight:48}},b.name,model.pin(b))));
+     }
+     const root=dom.createRoot(document.getElementById("root"));
+     dom.flushSync(()=>root.render(h(Shelf)));
+     const put=Storage.prototype.setItem;
+     Storage.prototype.setItem=function(key,v){
+       if(key===k)throw new DOMException("full","QuotaExceededError");
+       return put.call(this,key,v);
+     };
+     window.restorePins=()=>{Storage.prototype.setItem=put};
+   },pinKey);
+   const readPins=()=>page.evaluate(k=>localStorage.getItem(k),pinKey);
+   await click("取消置顶 样书1");await click("置顶 样书2");await visible("置顶更改尚未保存");
+   assert.equal(await readPins(),'["1","4"]');
+   await page.evaluate(()=>window.restorePins());
+   await other.evaluate(k=>localStorage.setItem(k,'["1","3"]'),pinKey);
+   await page.getByRole("button",{name:"取消置顶 样书3"}).waitFor({timeout:5000});
+   assert.equal(await readPins(),'["1","3"]');
+   await click("重试保存置顶");await click("置顶");
+   assert.deepEqual(JSON.parse(await readPins()),["3","2"]);
+   assert.equal(await page.locator(".jm-pin").count(),2);
+   console.log("PASS Browser: retry merges pending pins with another page's edits without background writes");
+   await other.evaluate(k=>localStorage.setItem(k,"{"),pinKey);await visible("无法完整读取置顶记录");
+   await click("取消置顶 样书3");assert.equal(await readPins(),"{");
+   await page.evaluate(k=>localStorage.setItem(k,'["4"]'),pinKey);
+   await click("重新读取置顶");
+   await page.getByRole("button",{name:"取消置顶 样书4"}).waitFor({timeout:5000});
+   assert.equal(await page.locator(".jm-pin").count(),1);assert.equal(await readPins(),'["4"]');
+   await other.close();assert.deepEqual(errors,[]);
+   console.log("PASS Browser: a broken pin record cannot be overwritten and can be reloaded in the saved filter");
  }catch(e){
    console.log('Test screen',await page.locator('body').innerText().catch(()=>""),errors);
    throw e

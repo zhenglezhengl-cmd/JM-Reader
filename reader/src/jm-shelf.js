@@ -34,6 +34,50 @@
     return [prefs,patch=>set(prev=>({key,value:{...(prev.key===key?prev.value:prefs),...patch}}))];
   }
   /* INCLUDE CONTROLLER */
+  // Read the latest account-specific pins before applying explicit add/remove
+  // intents. Never replay a whole page's stale set, or write on a focus event.
+  function loadPins(scope,previous,action){
+    const {key}=scope,changes=new Map(previous?.changes);
+    let values;
+    try{
+      const raw=localStorage.getItem(key);
+      values=raw===null?[]:JSON.parse(raw);
+      if(!Array.isArray(values)||!values.every(validId))throw Error();
+    }catch{
+      const stars=previous?.stars||new Set(Array.isArray(values)?values.filter(validId).map(String):[]);
+      return {scope,changes,stars,error:"无法完整读取置顶记录，原记录未改动"};
+    }
+    const stars=new Set(values.map(String));
+    if(action?.id!=null)changes.set(action.id,action.on);
+    for(const [name,on] of changes){
+      if(stars.has(name)===on)changes.delete(name);
+      else if(on)stars.add(name);
+      else stars.delete(name);
+    }
+    if(action&&changes.size&&safeSave(key,[...stars]))changes.clear();
+    return {scope,stars,changes,error:""};
+  }
+  function usePins(R,key,editing,notify){
+    const scope=R.useMemo(()=>({key}),[key]);
+    const [saved,setSaved]=R.useState(null),live=R.useRef(null);
+    const pins=saved?.scope===scope?saved:null;
+    // Freeze the visible selection during batch edits. On exit re-read storage,
+    // keeping only the unsaved changes from this same mounted account.
+    R.useLayoutEffect(()=>{
+      if(editing||!key)return;
+      live.current=loadPins(scope,pins);
+      setSaved(live.current);
+      return ()=>{live.current=null};
+    },[scope,editing]);
+    const sync=action=>{
+      if(live.current?.scope!==scope)return;
+      const next=loadPins(scope,live.current,action);
+      live.current=next;setSaved(next);
+      if(action&&next.error)notify?.(next.error,"error");
+      else if(action&&next.changes.size)notify?.("置顶更改尚未保存，可在本页重试","info");
+    };
+    return {stars:pins?.stars||new Set(),unsaved:!!pins?.changes.size,error:pins?.error,sync};
+  }
   const organize = (books, q, mode, reading, stars, titleOrder) => {
     const tokens=norm(q).split(/\s+/).filter(Boolean);
     const seen = new Set();
@@ -62,19 +106,18 @@
     const items = controller.matches && Array.isArray(data.list)?data.list:[];
     const folderList = controller.matches?foldersOf(data.folder_list):[];
     const account = user?.uid;
-    const key=account!=null&&String(account)!==""?"jm.reader.stars.1."+kind+"."+account:"";
+    const key=props.loggedIn&&account!=null&&String(account)!==""?"jm.reader.stars.1."+kind+"."+account:"";
     const [prefs,state]=useFilters(R,account,kind);
     const [layout,setLayout] = R.useState(()=>safeRead("jm.reader.layout","list")==="grid"?"grid":"list");
-    const [saved,setSaved] = R.useState(()=>{const v=key?safeRead(key,[]):[];return {key,stars:new Set(Array.isArray(v)?v.map(String):[])};});
-    const stars=R.useMemo(()=>{if(saved.key===key)return saved.stars;const v=key?safeRead(key,[]):[];return new Set(Array.isArray(v)?v.map(String):[]);},[saved,key]);
+    const pins=usePins(R,key,edit.edit,notify),{stars}=pins;
     const readKey=novel?"novelRead":"read";
     const [read,setRead]=R.useState(()=>cache(readKey));
     R.useEffect(()=>{
       if(edit.edit)return;
       const sync=e=>{
-        if(e?.key&&e.key!==readKey)return;
         if(typeof document!=="undefined"&&document.hidden)return;
-        setRead(cache(readKey));
+        if(!e?.key||e.key===readKey)setRead(cache(readKey));
+        if(!e?.key||e.key===key)pins.sync();
       };
       const events=["focus","pageshow","storage"];
       for(const name of events)window.addEventListener?.(name,sync);
@@ -83,7 +126,7 @@
         for(const name of events)window.removeEventListener?.(name,sync);
         window.document?.removeEventListener?.("visibilitychange",sync);
       };
-    },[readKey,account,edit.edit]);
+    },[readKey,key,edit.edit]);
     const shown=window.JMPlus.useGrid(R,items,novel);
     const books = R.useMemo(()=>organize(shown,prefs.query,prefs.mode,read,stars,prefs.alpha),[shown,prefs,read,stars]);
     const total = controller.matches?Number(data.total)||items.length:0;
@@ -114,12 +157,10 @@
     const switchLayout=()=>{const next=layout==="grid"?"list":"grid";setLayout(next);if(!safeSave("jm.reader.layout",next))notify?.("布局暂时无法保存","info");};
     const toggle = (e,book)=>{
       e.preventDefault();e.stopPropagation();
-      const next=new Set(stars), name=id(book);
-      if(next.has(name))next.delete(name);else next.add(name);
-      setSaved({key,stars:next});
-      if(!key||!safeSave(key,[...next]))notify?.("本次置顶仅在当前页面有效","info");
+      const name=id(book);
+      pins.sync({id:name,on:!stars.has(name)});
     };
-    const pin=book=>isEditing?null:h("button",{className:"jm-pin",type:"button","aria-pressed":stars.has(id(book)),"aria-label":(stars.has(id(book))?"取消置顶 ":"置顶 ")+(book.name||book.id),onClick:e=>toggle(e,book)},icon(h,"mark",17,stars.has(id(book))));
+    const pin=book=>isEditing||!key?null:h("button",{className:"jm-pin",type:"button","aria-pressed":stars.has(id(book)),"aria-label":(stars.has(id(book))?"取消置顶 ":"置顶 ")+(book.name||book.id),onClick:e=>toggle(e,book)},icon(h,"mark",17,stars.has(id(book))));
     const btn=(cls,label,name,fn,extra={})=>h("button",{className:cls,type:"button","aria-label":label,title:label,onClick:fn,...extra},icon(h,name));
     const navFolders=add=>navigate("/member?page="+(novel?"novel_folders":"folders"),{state:{jmNewFolder:!!add}});
     const chips=[{FID:"",name:"全部收藏"},...folderList.filter(f=>f&&f.FID!=null&&f.name)];
@@ -158,11 +199,14 @@
     const info=(more||shown.length<items.length)&&!isEditing&&items.length>0?h("div",{className:"jm-summary","aria-live":"polite"},
       h("span",null,(paged?"本页 ":"已加载 ")+items.length+" 项，显示 "+books.length+" 项"+(shown.length<items.length?"，屏蔽 "+(items.length-shown.length)+" 项":"")),
       more&&h("button",{type:"button",onClick:reset},"清除筛选")):null;
-    const empty=!busy&&items.length>0&&!books.length?h("div",{className:"jm-empty"},icon(h,prefs.mode==="saved"?"mark":"search",26),
+    const pinNotice=!isEditing&&(pins.error||pins.unsaved)&&h("div",{className:"jm-summary jm-error",role:"alert"},
+      h("span",null,pins.error,pins.unsaved&&(pins.error?"。仍有未保存的更改。":"置顶更改尚未保存，离开本页后会丢失。请检查剩余空间。")),
+      h("button",{type:"button",onClick:()=>pins.sync({retry:true})},pins.unsaved?"重试保存置顶":"重新读取置顶"));
+    const empty=!busy&&items.length>0&&!books.length&&!(prefs.mode==="saved"&&pins.error)?h("div",{className:"jm-empty"},icon(h,prefs.mode==="saved"?"mark":"search",26),
       h("strong",null,prefs.mode==="saved"&&!prefs.query?"还没有置顶的作品":"未找到匹配的收藏"),
       h("p",null,!shown.length?"可在个人中心调整 NTR 和 AI 屏蔽设置。":prefs.mode==="saved"?"点封面上的书签，可在本机置顶作品。":items.length<total?"换个关键词，或继续翻页查找。":"试试更短的关键词或其他阅读状态。")):null;
     const toolbar=h("section",{className:"jm-controls","aria-label":"收藏管理"},
-      isEditing?batch:h(R.Fragment,null,hero,folders,search,filters),
+      isEditing?batch:h(R.Fragment,null,hero,folders,search,filters),pinNotice,
       failure&&h("div",{className:"jm-summary jm-error",role:"alert"},
         h("span",null,"「"+failure.message+"」第 "+failure.number+" 页加载失败"+(items.length?"，仍显示上次结果":"")),
         h("button",{type:"button",disabled:busy,onClick:retry},"重试")),info,empty);
