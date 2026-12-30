@@ -1,4 +1,4 @@
-// JMComic 2.2.3. Only choose from the application's own HTTPS directory.
+// JMComic. Only choose from the application's own HTTPS directory.
 // No fetch interception, new provider, proxy or persistent request/response logs.
 (()=>{
   "use strict";

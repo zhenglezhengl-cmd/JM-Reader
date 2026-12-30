@@ -16,7 +16,7 @@ class SigningTests(unittest.TestCase):
     def test_identity(self):
         with ZipFile(PREVIOUS) as apk:
             old = manifest(apk.read("AndroidManifest.xml"))[0][1]
-        new = dict(old, package=PACKAGE, versionCode=VERSION_CODE, versionName=VERSION)
+        new = dict(old, package=PACKAGE, versionCode=2, versionName="2")
         check_identity(old, new)
         for field, bad in (("package", "app.local.jmreader.trial"),
                            ("versionCode", old["versionCode"]), ("versionName", old["versionName"])):

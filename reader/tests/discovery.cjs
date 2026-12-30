@@ -182,7 +182,10 @@ function ordinary(vertical=false,swiper={activeIndex:0,slideTo(n){this.activeInd
  await test('屏蔽不删除收藏，批量操作只选择可见作品',async()=>{
    const h=instance('comic');h.net.list=[{id:4,name:'AI作画'},{id:5,name:'清晨'}];await h.wait();
    assert.equal(h.cards().list.length,1);h.click('批量管理');h.click('全选结果');assert.equal(h.cards().editFolder.aid,'5');
-   h.click('取消');const node=h.ctx.JMPlus.Settings({R:fixture().R,compact:true});node.children[0].children[1].props.onClick();
+   h.click('取消');const settings=h.ctx.JMPlus.Settings,R=fixture().R;
+   for(const props of [{compact:true},{},{compact:true,filters:true}])
+     assert.equal(settings({R,...props}).children[0],false);
+   const node=settings({R,filters:true});node.children[0].children[2].props.onClick();
    assert.equal(h.cards().list.length,2);assert.equal(h.calls.length,1);
  });
  await test('未登录或未授权不签到',async()=>{

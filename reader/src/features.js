@@ -1,4 +1,4 @@
-/* JMComic 2.2.3. Use the app's own search and daily endpoints. */
+/* JMComic. Use the app's own search and daily endpoints. */
 (()=>{
   "use strict";
   const cfgKey="jm.discovery.v1", observers=new Set(), tags=new Map();
@@ -217,17 +217,20 @@
     },[id]);
     return running.has(String(id));
   }
-  function Settings({R,compact=false,Link}){
+  function Settings({R,compact=false,filters=false,Link}){
     const h=R.createElement,[notice,setNotice]=R.useState("");
     useChange(R);
     const id=same(session)?session.id:"";
     const item=(name,on,change,off=false)=>h("button",{type:"button",role:"switch","aria-checked":on,disabled:off,
       onClick:()=>setNotice(change()?"":"设置未保存，请检查本地存储")},name,h("i",{"aria-hidden":true}));
-    return h("section",{className:"jm-choices","aria-label":"漫画筛选与签到"},
-      h("div",null,item("屏蔽 NTR",options.ntr,()=>toggle("ntr")),item("屏蔽 AI",options.ai,()=>toggle("ai")),
-        !compact&&item("自动签到",enabled(id),()=>configure(id,!enabled(id)),!id)),
+    return h("section",{className:"jm-choices"+(compact?" jm-compact":""),"aria-label":filters?"阅读设置":"阅读工具"},
+      filters&&!compact&&h("section",{className:"jm-content-prefs","aria-label":"内容筛选"},
+        h("h2",null,"内容筛选"),
+        item("屏蔽 NTR",options.ntr,()=>toggle("ntr")),
+        item("屏蔽 AI",options.ai,()=>toggle("ai")),
+        h("p",null,"按标题、分类和已知标签筛选。未标注的作品仍可能出现。")),
+      !compact&&h("div",null,item("自动签到",enabled(id),()=>configure(id,!enabled(id)),!id)),
       !compact&&h("p",{role:"status"},!id?"登录后可开启自动签到":enabled(id)?messages.get(id)||"打开应用时自动签到":"仅在打开应用或回到前台时签到"),
-      !compact&&h("p",null,"按标题、分类和已知标签筛选。没有标注的作品可能仍会出现。"),
       h("button",{type:"button",className:"jb-entry",onClick:()=>window.JMBooks.library()}, "离线书架 · 下载管理"),
       notice&&h("p",{role:"alert"},notice),h(Lists,{R,Link}),h(window.JMPlus.Tools,{R,compact}));
   }

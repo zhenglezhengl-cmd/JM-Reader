@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const previous=fs.readFileSync(process.argv[2],'utf8');
 const repo='zhenglezhengl-cmd/JM-Reader';
-const version=process.argv[4]||'2.2.3';
+const version=process.argv[4]||'2';
 const name='JMComic-'+version+'.apk';
 const href='https://github.com/'+repo+'/releases/download/v'+version+'/'+name;
 const example={draft:false,prerelease:false,tag_name:'v'+version,assets:[{name,state:'uploaded',size:5655521,browser_download_url:href}]};

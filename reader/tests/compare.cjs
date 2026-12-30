@@ -1,4 +1,4 @@
-// Run the original GET retry path and 2.2.3 with the same virtual link.
+// Run the original GET retry path and 1 with the same virtual link.
 // Only the final diagnostic pop-up in the original build is suppressed.
 const fs=require('fs'),path=require('path');
 const extract=fs.readFileSync(path.join(__dirname,'network.cjs'),'utf8').split('let count=0;')[0];
@@ -16,7 +16,7 @@ function create(script,dir){
   const legacy=create(original,process.argv[2]),fixed=create(extract,process.argv[3]);
   const a='a.example.org';legacy.store.apiUrl='https://'+a+'/';
   await fixed.boot();assert.equal(fixed.net.snapshot().active,a);
-  for(const [title,env,expected] of [['2.1.15',legacy,60000],['2.2.3',fixed,4287]]){
+  for(const [title,env,expected] of [['2.1.15',legacy,60000],['1',fixed,4287]]){
     env.behaviour.read=({host})=>host===a?{hang:true,ignore:true}:{ms:75};
     env.behaviour.probe=()=>({ms:12});
     let completed=false;

@@ -1,7 +1,7 @@
-// JMComic 2.2.3. Keep diagnostic text strictly independent of exception details and user data.
+// JMComic. Keep diagnostic text strictly independent of exception details and user data.
 (()=>{
   "use strict";
-  const plus=window.JMPlus,net=window.JMNet,VERSION="2.2.3";
+  const plus=window.JMPlus,net=window.JMNet,VERSION="1";
   const listeners=new Set(),events=[];
   let revision=0;
   function emit(){revision++;for(const f of listeners)f(revision)}
@@ -71,11 +71,10 @@
   const save=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
   let updateText="当前版本 "+VERSION,offer=null,checking=null,automaticAt=0,retryOnline=false;
   function newer(version,base){
-    const current=base.split(".").map(Number);
-    return version.split(".").map((v,i)=>Number(v)-current[i]).find(x=>x!==0)>0;
+    return Number(version)>Number(base);
   }
   function release(data){
-    const match=typeof data?.tag_name==="string"&&/^v(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/.exec(data.tag_name);
+    const match=typeof data?.tag_name==="string"&&/^v([1-9]\d{0,8})$/.exec(data.tag_name);
     if(!match||data.draft!==false||data.prerelease!==false)throw Error("格式");
     const version=match[0].slice(1);
     const name="JMComic-"+version+".apk",url=root+"/download/v"+version+"/"+name;
@@ -84,8 +83,8 @@
     return newer(version,VERSION)?{version,url}:null;
   }
   // Only accept public metadata. The APK link is reconstructed from a fixed repository.
-  const raw="https://raw.githubusercontent.com/"+repo+"/main/update/stable.json";
-  const cdn="https://cdn.jsdelivr.net/gh/"+repo+"@main/update/stable.json";
+  const raw="https://raw.githubusercontent.com/"+repo+"/main/update/jmcomic.json";
+  const cdn="https://cdn.jsdelivr.net/gh/"+repo+"@main/update/jmcomic.json";
   const delayKey="jm.update.retryAfter";
   async function lookup(url,ms,parent){
     return net.timed(ms,parent,async signal=>{
@@ -303,7 +302,7 @@
     const btn=(t,fn,disabled=false)=>h("button",{type:"button",onClick:fn,disabled},t);
     if(compact)return download?h("div",{className:"jm-tools"},link(download,updateText+" · 下载 APK")):null;
     return h("section",{className:"jm-tools","aria-label":"版本和网络诊断"},
-      h("div",null,h("strong",null,"JMComic "+VERSION),btn("检查更新",()=>check(true),!!checking)),
+      h("div",null,h("strong",null,"JMComic"),btn("检查更新",()=>check(true),!!checking)),
       h("p",{role:"status"},updateText),download&&link(download,"下载正式版 APK"),download&&h("p",null,"下载后请在系统中打开 APK 并确认安装。")," ",link(root+"/latest","GitHub 发布页"),
       h("div",null,h("span",null,imageText),btn("图片优选",()=>testImages(true),!!job||(!keys(config?.setting).length&&!config?.setting?.img_host)||String(config?.app_img_shunt)==="0")),
       h("div",null,h("button",{type:"button","data-jm-diag":open?"open":"closed","aria-expanded":open,onClick:()=>set(!open)},open?"收起诊断":"查看网络诊断"),btn("接口重测",()=>net.retest(),busy)),

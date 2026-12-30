@@ -7,12 +7,12 @@ import hashlib,struct,json,argparse,sys
 from discovery import web
 BASE_HASH='5327c8a2b6fa2c2ac0d9af9c194a4a3cec7e85f73fc0ec6388b83c6fc35ce789'
 ORIGINAL='app.local.jmreader.shelf'
-STABLE='app.local.jmreader.books'
+STABLE='app.local.jmreader.glass'
 PREVIEW='app.local.jmreader.trial'
 TITLE='JM 阅藏'
-LABEL='JMComic 2.2'
-VERSION='2.2.3'
-VERSION_CODE=20203
+LABEL='JMComic'
+VERSION='1'
+VERSION_CODE=1
 def label_for(app):
     return 'JMComic 预览' if app==PREVIEW else LABEL
 SKIP={'META-INF/MANIFEST.MF','META-INF/FILTER.RSA','META-INF/FILTER.SF'}

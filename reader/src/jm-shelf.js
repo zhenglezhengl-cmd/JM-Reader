@@ -203,7 +203,7 @@
       h("button",{type:"button",onClick:()=>pins.sync({retry:true})},pins.unsaved?"重试保存置顶":"重新读取置顶"));
     const empty=!busy&&items.length>0&&!books.length&&!(prefs.mode==="saved"&&pins.error)?h("div",{className:"jm-empty"},icon(h,prefs.mode==="saved"?"mark":"search",26),
       h("strong",null,prefs.mode==="saved"&&!prefs.query?"还没有置顶的作品":"未找到匹配的收藏"),
-      h("p",null,!shown.length?"可在个人中心调整 NTR 和 AI 屏蔽设置。":prefs.mode==="saved"?"点封面上的书签，可在本机置顶作品。":items.length<total?"换个关键词，或继续翻页查找。":"试试更短的关键词或其他阅读状态。")):null;
+      h("p",null,!shown.length?"可在「个人中心 → 设置 → 内容筛选」中调整屏蔽选项。":prefs.mode==="saved"?"点封面上的书签，可在本机置顶作品。":items.length<total?"换个关键词，或继续翻页查找。":"试试更短的关键词或其他阅读状态。")):null;
     const toolbar=h("section",{className:"jm-controls","aria-label":"收藏管理"},
       isEditing?batch:h(R.Fragment,null,hero,folders,search,filters),pinNotice,
       failure&&h("div",{className:"jm-summary jm-error",role:"alert"},
@@ -228,4 +228,3 @@
   }
   window.JMShelf={sessionReady,use,useFolders,cache,receive,rememberPage,foldersOf,saveHistory};
 })();
-

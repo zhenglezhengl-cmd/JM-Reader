@@ -6,14 +6,13 @@ import re
 import ssl
 import subprocess
 
-# Public identity pinned by the v2.2.2 release workflow (the books application).
-PACKAGE = "app.local.jmreader.books"
-CERT_SHA256 = "878b0d9c677bb52e0d4224007beb863e627993cee24b81101399fa67fe42864e"
+# Public identity pinned by the JMComic 1 release (independent application).
+PACKAGE = "app.local.jmreader.glass"
+CERT_SHA256 = "55c2cecb49badaf50f05a61a17db6d9b83ec04a2ac78765c7a6b4790a15a183a"
 
 
 def check_signers(report, jar_certificate):
     # Delegate parsing and verification of all APK signing blocks to apksigner.
-    # v2.2.2 also carries a v3 signer and its v2 signed attributes are nonempty.
     for line in ("Verified using v1 scheme (JAR signing): true",
                  "Verified using v2 scheme (APK Signature Scheme v2): true",
                  "Number of signers: 1"):
@@ -23,9 +22,9 @@ def check_signers(report, jar_certificate):
         r"^(?:V[0-9.]+ Signer:|Signer #\d+) certificate SHA-256 digest: ([0-9a-fA-F]{64})$",
         report, re.MULTILINE)
     if {value.lower() for value in fingerprints} != {CERT_SHA256}:
-        raise ValueError("APK signing certificate missing or different from v2.2.2")
+        raise ValueError("APK signing certificate missing or different from JMComic 1")
     if hashlib.sha256(jar_certificate).hexdigest() != CERT_SHA256:
-        raise ValueError("JAR signing certificate differs from v2.2.2")
+        raise ValueError("JAR signing certificate differs from JMComic 1")
 
 
 def verify(path, version=None, code=None):
@@ -44,7 +43,7 @@ def verify(path, version=None, code=None):
     package = output("aapt", "dump", "badging").splitlines()[0]
     fields = dict(re.findall(r"(\w+)='([^']*)'", package))
     if not package.startswith("package: ") or fields.get("name") != PACKAGE:
-        raise ValueError("Expected the v2.2.2 application ID")
+        raise ValueError("Expected the JMComic 1 application ID")
     if version is not None and fields.get("versionName") != version:
         raise ValueError("Unexpected versionName")
     if code is not None and fields.get("versionCode") != str(code):

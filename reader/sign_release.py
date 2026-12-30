@@ -26,7 +26,7 @@ def matching_alias(report):
         if leaf and leaf.group(1).replace(":", "").lower() == CERT_SHA256:
             matches.append(entry.splitlines()[0])
     if len(matches) != 1 or not matches[0]:
-        raise ValueError("Expected exactly one private signing entry matching v2.2.2")
+        raise ValueError("Expected exactly one private signing entry matching JMComic 1")
     return matches[0]
 
 

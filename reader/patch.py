@@ -96,7 +96,7 @@ def web(path,data):
     return s.encode()
 
 def service_worker(raw):
-    s=one(raw.decode(),'offline-cache-v2.1.15','offline-cache-v2.2.3')
+    s=one(raw.decode(),'offline-cache-v2.1.15','offline-cache-v1')
     s=one(s,'event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_URLS)));',
           'event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_URLS)).catch(()=>{}));')
     s=one(s,'.then(() => self.clients.claim())','.catch(()=>{}).then(() => self.clients.claim())')

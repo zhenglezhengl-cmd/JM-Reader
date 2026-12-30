@@ -11,7 +11,7 @@ async function verify(reason){
        if(reason===403)return {ok:false,status:403};
        return new Promise((_,reject)=>opts.signal.addEventListener('abort',()=>reject(Error("timeout"))));
      }
-     assert.equal(u,"https://raw.githubusercontent.com/zhenglezhengl-cmd/JM-Reader/main/update/stable.json");
+     assert.equal(u,"https://raw.githubusercontent.com/zhenglezhengl-cmd/JM-Reader/main/update/jmcomic.json");
      return {ok:true,json:async()=>latest}
    }};
  ctx.window=ctx;vm.runInNewContext(src,ctx);
@@ -19,7 +19,7 @@ async function verify(reason){
  const flat=n=>!n?[]:Array.isArray(n)?n.flatMap(flat):[n,...(n.children?flat(n.children):[])];
  ctx.JMPlus.useServices(R,{hostReady:true,setting:{}},()=>{});tasks.shift()();await new Promise(r=>setTimeout(r,200));
  assert.equal(requests.length,2);
- assert.equal(store.get("jm.update.new"),process.argv[4]||"2.2.3");
+ assert.equal(store.get("jm.update.new"),process.argv[4]||"2");
  assert.ok(flat(ctx.JMPlus.Tools({R})).find(n=>n.type==='a'&&n.props.href===latest.assets[0].browser_download_url));
  console.log('PASS 旧版备用清单',reason)
 }

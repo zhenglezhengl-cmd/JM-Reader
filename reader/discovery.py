@@ -84,8 +84,8 @@ def extra(k,s):
         s=span(s,',L=null===g||void 0===g||null===(t=g.link)', ';return(0,K.jsx)(K.Fragment','')
         s=span(s,'Array.isArray(y)&&y.map(((e,t)=>(0,K.jsxs)("li",','Array.isArray(_[2].setting)','')
         s=span(s,';const n=await h((0,wt.pC)({lang:s,ipcountry:s,v:c.ad_cache_version}', '},showSnackbar:u,setConfig:m','')
-        s=one(s,'children:["v","2.1.15"]','children:["v","2.2.3"]')
-        s=one(s,'children:[(0,K.jsx)("ul",{className:"pt-1 text-base"', 'children:[(0,K.jsx)(window.JMPlus.Settings,{R:i,Link:jmLink}),(0,K.jsx)("ul",{className:"pt-1 text-base"')
+        s=one(s,'children:["v","2.1.15"]','children:["v","1"]')
+        s=one(s,'children:[(0,K.jsx)("ul",{className:"pt-1 text-base"', 'children:[(0,K.jsx)(window.JMPlus.Settings,{R:i,Link:jmLink,filters:true}),(0,K.jsx)("ul",{className:"pt-1 text-base"')
     if k in ('9827','9630'):
         import re
         s,n=re.subn(r'\(0,\w\.jsx\)\("div",\{className:"fixed bottom-14 left-0 right-0",children:\(0,\w\.jsx\)\(\w\.A,\{adKey:"app_forum_new_theme_bottom"\}\)\}\)', 'null',s)
@@ -151,7 +151,7 @@ legacy_web=web
 def web(path,data):
     raw=legacy_web(path,data)
     if path=='assets/public/jm-shelf.js':return raw+b'\n'+(SRC/'diagnostics.js').read_bytes()+b'\n'+(SRC/'gesture.js').read_bytes()+b'\n'+(SRC/'offline.js').read_bytes()
-    if path=='assets/public/jm-theme.css':return raw+b'\n'+(SRC/'offline.css').read_bytes()+b'\n'+(SRC/'diagnostics.css').read_bytes()
+    if path=='assets/public/jm-theme.css':return raw+b'\n'+(SRC/'offline.css').read_bytes()+b'\n'+(SRC/'diagnostics.css').read_bytes()+b'\n'+(SRC/'glass.css').read_bytes()
     if path.startswith('assets/public/static/js/') and path.endswith('.js'):
         return reader(path.split('/')[-1].split('.')[0],raw.decode()).encode()
     return raw

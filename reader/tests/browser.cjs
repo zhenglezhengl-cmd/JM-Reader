@@ -376,8 +376,8 @@ const root=process.argv[2],read=f=>fs.readFileSync(path.join(root,f),"utf8");
    const repo="zhenglezhengl-cmd/JM-Reader",requests=[];
    const apk=v=>"https://github.com/"+repo+"/releases/download/v"+v+"/JMComic-"+v+".apk";
    const latest="https://api.github.com/repos/"+repo+"/releases/latest";
-   const manifest="https://raw.githubusercontent.com/"+repo+"/main/update/stable.json";
-   let limited=false,version="2.2.4";
+   const manifest="https://raw.githubusercontent.com/"+repo+"/main/update/jmcomic.json";
+   let limited=false,version="2";
    async function updateRoute(route){
      const url=route.request().url();requests.push(url);
      const limit=limited&&url===latest;
@@ -397,18 +397,18 @@ const root=process.argv[2],read=f=>fs.readFileSync(path.join(root,f),"utf8");
      dom.flushSync(()=>root.render(R.createElement(Screen)));
    });
    const downloadLink=page.getByRole("link",{name:"下载正式版 APK",exact:true});
-   await click("检查更新");await visible("可更新至 2.2.4");
-   assert.equal(await downloadLink.getAttribute("href"),apk("2.2.4"));
-   limited=true;version="2.2.3";
+   await click("检查更新");await visible("可更新至 2");
+   assert.equal(await downloadLink.getAttribute("href"),apk("2"));
+   limited=true;version="1";
    await click("检查更新");await visible("备用清单较旧");
-   assert.equal(await downloadLink.getAttribute("href"),apk("2.2.4"));
+   assert.equal(await downloadLink.getAttribute("href"),apk("2"));
    assert.deepEqual(requests,[latest,latest,manifest]);
    console.log("PASS Browser: an out-of-date fallback cannot remove the confirmed APK button");
    await page.context().setOffline(true);
    await click("检查更新");await visible("恢复后自动重试");
-   assert.equal(await downloadLink.getAttribute("href"),apk("2.2.4"));assert.equal(requests.length,3);
-   version="2.2.5";await page.context().setOffline(false);await visible("可更新至 2.2.5");
-   assert.equal(await downloadLink.getAttribute("href"),apk("2.2.5"));
+   assert.equal(await downloadLink.getAttribute("href"),apk("2"));assert.equal(requests.length,3);
+   version="3";await page.context().setOffline(false);await visible("可更新至 3");
+   assert.equal(await downloadLink.getAttribute("href"),apk("3"));
    assert.deepEqual(requests,[latest,latest,manifest,manifest]);assert.deepEqual(errors,[]);
    console.log("PASS Browser: reconnect refreshes the APK button once without hitting the rate-limited API");
    // Simulate a failed local read while writes would still succeed.
@@ -586,6 +586,41 @@ const root=process.argv[2],read=f=>fs.readFileSync(path.join(root,f),"utf8");
    });
    assert.deepEqual(errors,[]);
    console.log("PASS Browser: a delayed vertical image restores the saved in-page offset after the frame budget expires");
+   await boot();
+   const member=read('static/js/8346.6f22d6d6.chunk.js');
+   assert.equal((member.match(/JMPlus\.Settings,\{[^}]+filters:true/g)||[]).length,1);
+   assert.ok(member.includes('filters:true}),(0,K.jsx)("ul",{className:"pt-1 text-base"'));
+   assert.ok(!read('static/js/5169.f3744612.chunk.js').includes('filters:true'));
+   await page.evaluate(()=>{
+     const R=req(9950),dom=req(17119),root=dom.createRoot(document.getElementById("root"));
+     window.showChoices=mode=>dom.flushSync(()=>root.render(R.createElement("div",
+       {className:"jm-account","data-page":mode},
+       R.createElement(JMPlus.Settings,{R,compact:mode==="home",filters:mode==="settings"}))));
+     showChoices("home");
+   });
+   const switches=page.getByRole('switch',{name:/屏蔽 (NTR|AI)/});
+   assert.equal(await switches.count(),0);
+   await page.evaluate(()=>showChoices("profile"));assert.equal(await switches.count(),0);
+   await page.evaluate(()=>showChoices("settings"));assert.equal(await switches.count(),2);
+   for(const width of [320,390,430]){
+     await page.setViewportSize({width,height:810});
+     for(const dark of [false,true]){
+       const result=await page.evaluate(dark=>{
+         document.documentElement.classList.toggle('dark',dark);
+         const panel=document.querySelector('.jm-content-prefs'),style=getComputedStyle(panel);
+         return [document.documentElement.scrollWidth<=innerWidth,style.backdropFilter.includes('blur'),
+           [...panel.querySelectorAll('button')].every(b=>b.offsetHeight>=44&&b.scrollWidth<=b.clientWidth)];
+       },dark);
+       assert.deepEqual(result,[true,true,true],width+"px dark="+dark);
+       if(width===390&&process.env.JM_SHOTS)await page.screenshot({path:path.join(process.env.JM_SHOTS,dark?"dark.png":"light.png")});
+     }
+   }
+   await switches.first().click();assert.equal(await switches.first().getAttribute('aria-checked'),'false');
+   assert.equal(await switches.last().getAttribute('aria-checked'),'true');
+   await page.evaluate(()=>{showChoices("home");showChoices("settings")});
+   assert.equal(await switches.first().getAttribute('aria-checked'),'false');
+   assert.deepEqual(errors,[]);
+   console.log("PASS Browser: content switches are settings-only, independently persistent, 320/390/430px light and dark");
  }catch(e){
    console.log('Test screen',await page.locator('body').innerText().catch(()=>""),errors);
    throw e

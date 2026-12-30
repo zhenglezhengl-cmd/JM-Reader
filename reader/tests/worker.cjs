@@ -1,7 +1,7 @@
 'use strict';
 const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict'),path=require('node:path');
 const worker=fs.readFileSync(path.join(process.argv[2],'service-worker.js'),'utf8');
-const events={},removed=[],mine='offline-cache-v2.2.3';
+const events={},removed=[],mine='offline-cache-v1';
 const ctx={
   URL,Response, self:{skipWaiting(){},location:{origin:'http://localhost'},clients:{claim(){}},addEventListener:(k,f)=>events[k]=f},
   caches:{keys:async()=>['other-app','downloads',mine,'offline-cache-v2.1.15','offline-cache-v2.1.15-fix2','offline-cache-v2.1.15-fix3','offline-cache-v2.1.15-fix4','offline-cache-v2.1.15-fix5','offline-cache-v2.1.16','offline-cache-v2.1.17','offline-cache-v2.1.18','offline-cache-v2.1.19','offline-cache-v2.2.0','offline-cache-v2.2.1','offline-cache-v2.2.2'],delete:async k=>removed.push(k),
