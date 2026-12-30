@@ -369,6 +369,46 @@ const root=process.argv[2],read=f=>fs.readFileSync(path.join(root,f),"utf8");
    assert.equal(images-beforeFull,10);assert.deepEqual(errors,[]);
    await click("继续阅读");await onPage(2,1);
    console.log("PASS Browser: freeing space and resuming requests only missing pages and preserves the bookmark");
+   // Drive the packaged React controls against local responses. Never open the APK.
+   await boot();
+   const repo="zhenglezhengl-cmd/JM-Reader",requests=[];
+   const apk=v=>"https://github.com/"+repo+"/releases/download/v"+v+"/JMComic-"+v+".apk";
+   const latest="https://api.github.com/repos/"+repo+"/releases/latest";
+   const manifest="https://raw.githubusercontent.com/"+repo+"/main/update/stable.json";
+   let limited=false,version="2.2.3";
+   async function updateRoute(route){
+     const url=route.request().url();requests.push(url);
+     const limit=limited&&url===latest;
+     await route.fulfill({status:limit?403:200,headers:{"Access-Control-Allow-Origin":"*"},
+       json:limit?{}:{draft:false,prerelease:false,tag_name:"v"+version,assets:[{name:"JMComic-"+version+".apk",
+         size:5659472,state:"uploaded",browser_download_url:apk(version)}]}});
+   }
+   await page.route(latest,updateRoute);await page.route(manifest,updateRoute);
+   await page.evaluate(()=>{
+     localStorage.setItem("jm.update.checked",String(Date.now()));
+     localStorage.removeItem("jm.update.new");localStorage.removeItem("jm.update.retryAfter");
+     const R=req(9950),dom=req(17119),root=dom.createRoot(document.getElementById("root"));
+     function Screen(){
+       JMPlus.useServices(R,{hostReady:false},()=>{});
+       return R.createElement(JMPlus.Settings,{R});
+     }
+     dom.flushSync(()=>root.render(R.createElement(Screen)));
+   });
+   const downloadLink=page.getByRole("link",{name:"下载正式版 APK",exact:true});
+   await click("检查更新");await visible("可更新至 2.2.3");
+   assert.equal(await downloadLink.getAttribute("href"),apk("2.2.3"));
+   limited=true;version="2.2.2";
+   await click("检查更新");await visible("备用清单较旧");
+   assert.equal(await downloadLink.getAttribute("href"),apk("2.2.3"));
+   assert.deepEqual(requests,[latest,latest,manifest]);
+   console.log("PASS Browser: an out-of-date fallback cannot remove the confirmed APK button");
+   await page.context().setOffline(true);
+   await click("检查更新");await visible("恢复后自动重试");
+   assert.equal(await downloadLink.getAttribute("href"),apk("2.2.3"));assert.equal(requests.length,3);
+   version="2.2.4";await page.context().setOffline(false);await visible("可更新至 2.2.4");
+   assert.equal(await downloadLink.getAttribute("href"),apk("2.2.4"));
+   assert.deepEqual(requests,[latest,latest,manifest,manifest]);assert.deepEqual(errors,[]);
+   console.log("PASS Browser: reconnect refreshes the APK button once without hitting the rate-limited API");
  }catch(e){
    console.log('Test screen',await page.locator('body').innerText().catch(()=>""),errors);
    throw e

@@ -49,13 +49,14 @@ function simulate({raw=false,hosts=directory}={}){
     };
     return new Promise((yes,no)=>{
       const t=plan.hang?null:setTimeout(()=>plan.reject?no(Error('unreachable')):yes(response),plan.ms??12);
-      opts.signal?.addEventListener('abort',()=>{item.stopped=true;clearTimeout(t);if(!plan.ignore)no(Error('cancelled'))},{once:true});
+      opts.signal?.addEventListener('abort',()=>{item.stopped=true;if(!plan.ignore){clearTimeout(t);no(Error('cancelled'))}},{once:true});
     });
   }
   class TestDate extends Date{static now(){return 1798070000000+now}}
   const context=vm.createContext({fetch,setTimeout,clearTimeout,Date:TestDate,performance:{now:()=>now},localStorage,
     location:{pathname:'/member',origin:'http://localhost'},navigator:{onLine:true,connection:{addEventListener:(k,f)=>(events[k]??=[]).push(f)}},
-    addEventListener:(k,f)=>(events[k]??=[]).push(f),URL,URLSearchParams,AbortController,FormData,atob,btoa,TextEncoder,TextDecoder,
+    addEventListener:(k,f)=>(events[k]??=[]).push(f),removeEventListener:(k,f)=>{events[k]=(events[k]||[]).filter(x=>x!==f)},
+    URL,URLSearchParams,AbortController,FormData,atob,btoa,TextEncoder,TextDecoder,
     console:{warn(){},error(){},log(){}},crypto:require('node:crypto').webcrypto});
   context.window=context.self=context;
   const run=s=>vm.runInContext(s,context,{timeout:2500});
@@ -135,7 +136,7 @@ async function suite(){
   function services(h){
     const ctx=h.context,net=h.net;
     const src=read('jm-shelf.js').split('// JMComic 2.2.2. Keep diagnostic')[1];
-    vm.runInContext(src.slice(src.indexOf('(()=>{')).replace('Object.assign(plus,{','Object.assign(plus,{release,check,summary,testImages,state:()=>({imageText,download,updateText}),'),ctx);
+    vm.runInContext(src.slice(src.indexOf('(()=>{')).replace('Object.assign(plus,{','Object.assign(plus,{release,check,summary,testImages,state:()=>({imageText,download:offer?.url||"",updateText}),'),ctx);
     const p=ctx.JMPlus,images=[];
     const cfg={hostReady:true,host:net.snapshot().active,imgSource:'1',app_img_shunt:'1',lang:'TW',setting:{img_host:'https://slow.example.org',app_shunts:[{key:0},{key:1},{key:2},{key:3},{key:2}]}};
     let saved=cfg;
@@ -185,6 +186,10 @@ async function suite(){
     for(const flag of ['draft','prerelease'])assert.throws(()=>p.release({...versionData(),[flag]:true}));
     const data=versionData();data.assets[0].browser_download_url='https://bad.example.org/';assert.throws(()=>p.release(data));
     const corrupt=versionData('2.2.2');corrupt.assets=[];assert.throws(()=>p.release(corrupt));
+    assert.throws(()=>p.release({...versionData(),tag_name:['v2.2.3']}));
+    for(const size of [0,-1,12.5,'5300000',true]){
+      const invalid=versionData();invalid.assets[0].size=size;assert.throws(()=>p.release(invalid));
+    }
     assert.throws(()=>p.release(versionData('2.2.3-beta')));
   });
   await test('自动更新查询合并且限频，手动检查不受限，下载只指向本仓库',async()=>{
@@ -223,6 +228,71 @@ async function suite(){
     const fake=versionData('2.3.0');fake.assets[0].browser_download_url='https://bad.example.org/2.2.2.apk';
     h.behaviour.probe=()=>({body:fake});await h.wait(p.check(true));
     assert.equal(p.state().download,versionData().assets[0].browser_download_url);assert.match(p.state().updateText,/保留/);
+  });
+  const updateRequests=h=>h.records.filter(r=>['api.github.com','raw.githubusercontent.com','cdn.jsdelivr.net'].includes(r.host));
+  async function advance(h,ms){h.context.setTimeout(()=>{},ms);await h.untilIdle()}
+  await test('限流后备用清单滞后，不撤掉或降级已确认的新版；主源恢复后以正式发布为准',async()=>{
+    const h=simulate();await h.boot();const {p}=services(h);
+    const high=versionData('2.10.0');
+    h.behaviour.probe=()=>({body:high});await h.wait(p.check(true));
+    for(const version of ['2.2.2','2.9.9']){
+      h.behaviour.probe=({host})=>host==='api.github.com'?{status:429,retryAfter:'120'}:{body:versionData(version)};
+      await h.wait(p.check(true));assert.equal(p.state().download,high.assets[0].browser_download_url);
+      assert.match(p.state().updateText,/2\.10\.0/);assert.match(p.state().updateText,/保留/);
+      assert.equal(h.storage.get('jm.update.new'),'2.10.0');
+    }
+    assert.equal(updateRequests(h).filter(r=>r.host==='api.github.com').length,2);
+    await advance(h,301000);
+    h.behaviour.probe=()=>({body:versionData('2.2.2')});await h.wait(p.check());
+    assert.equal(p.state().download,'');assert.equal(h.storage.get('jm.update.new'),'');
+    assert.match(p.state().updateText,/最新正式版/);
+  });
+  await test('备用源未发现新版不沿用六小时缓存，回到前台能查到刚发布的版本',async()=>{
+    const h=simulate();await h.boot();const {p}=services(h);
+    h.storage.set('jm.update.checked',String(h.context.Date.now()));
+    h.behaviour.probe=({host})=>host==='api.github.com'?{status:403}:{body:versionData('2.2.2')};
+    await h.wait(p.check(true));assert.equal(p.state().download,'');
+    assert.match(p.state().updateText,/备用清单/);
+    await advance(h,1000);assert.equal(p.check(),undefined);
+    h.behaviour.probe=()=>({body:versionData()});await advance(h,300000);await h.wait(p.check());
+    assert.equal(updateRequests(h).length,3);
+    assert.equal(p.state().download,versionData().assets[0].browser_download_url);
+  });
+  await test('限流期内备用清单可以升级，冷启动不从本地缓存拼接下载链接',async()=>{
+    const h=simulate();await h.boot();const {p}=services(h);
+    h.storage.set('jm.update.new','999.0.0');h.storage.set('jm.update.retryAfter',String(h.context.Date.now()+900000));
+    h.behaviour.probe=()=>({body:versionData('2.2.2')});await h.wait(p.check());assert.equal(p.state().download,'');
+    await advance(h,301000);
+    h.behaviour.probe=({host})=>host==='raw.githubusercontent.com'?{status:503}:{body:versionData()};
+    await h.wait(p.check());assert.equal(p.state().download,versionData().assets[0].browser_download_url);
+    assert.deepEqual(updateRequests(h).map(r=>r.host),['raw.githubusercontent.com','raw.githubusercontent.com','cdn.jsdelivr.net']);
+  });
+  function listenForUpdates(p){
+    let cleanup;
+    p.useServices({useEffect:f=>{cleanup=f()}},{hostReady:false},()=>{});
+    return cleanup;
+  }
+  await test('离线点击检查更新不发请求，联网后自动补查一次并绕过旧的无更新缓存',async()=>{
+    const h=simulate();await h.boot();const {p}=services(h),cleanup=listenForUpdates(p);
+    h.behaviour.probe=()=>({body:versionData('2.2.2')});await h.wait(p.check(true));
+    h.context.navigator.onLine=false;h.emit('offline');await h.wait(p.check(true));
+    assert.equal(updateRequests(h).length,1);assert.match(p.state().updateText,/恢复后/);
+    h.behaviour.probe=()=>({body:versionData()});
+    h.context.navigator.onLine=true;h.emit('online');h.emit('online');await h.untilIdle();
+    assert.equal(updateRequests(h).length,2);assert.equal(p.state().download,versionData().assets[0].browser_download_url);
+    cleanup();assert.equal(h.timers(),0);
+  });
+  await test('更新查询途中断网和瞬间重连，旧请求迟到的限流响应不能覆盖新结果',async()=>{
+    const h=simulate();await h.boot();const {p}=services(h),cleanup=listenForUpdates(p);
+    h.behaviour.probe=()=>({status:429,ignore:true,ms:800,retryAfter:'600'});
+    const started=p.check(true);await tick();
+    const first=updateRequests(h)[0];assert(first);
+    h.context.navigator.onLine=false;h.emit('offline');
+    h.behaviour.probe=()=>({body:versionData()});
+    h.context.navigator.onLine=true;h.emit('online');await h.wait(started);await h.untilIdle();
+    assert.equal(first.stopped,true);assert.equal(updateRequests(h).length,2);
+    assert.equal(p.state().download,versionData().assets[0].browser_download_url);
+    assert(!h.storage.get('jm.update.retryAfter'));cleanup();assert.equal(h.timers(),0);
   });
   await test('图片测速不要求跨域读取授权，首张不存在时改测第二张',async()=>{
     const h=simulate();await h.boot();const {p,current}=services(h);const paths=[];

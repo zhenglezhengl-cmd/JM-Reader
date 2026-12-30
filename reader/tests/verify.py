@@ -1,65 +1,66 @@
-import sys,struct,hashlib,subprocess,tempfile,io,zipfile,base64
+"""Verify the public release APK with Android SDK Build Tools. No keystore is needed."""
+import argparse
+import hashlib
 from pathlib import Path
-from cryptography import x509
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.serialization import pkcs7
-def u(b,i,w=4):return int.from_bytes(b[i:i+w],'little')
-def prefix(s):
-    k=u(s,0)
-    assert k<=len(s)-4
-    return s[4:4+k],s[4+k:]
-def one(s):
-    v,b=prefix(s);assert not b;return v
-def verify(path):
-    data=Path(path).read_bytes()
-    end=len(data)-22
-    cd=u(data,end+16)
-    assert data[end:end+4]==b'PK\x05\x06' and cd+u(data,end+12)==end
-    assert data[cd-16:cd]==b'APK Sig Block 42'
-    n=u(data,cd-24,8)
-    start=cd-8-n
-    assert n==u(data,start,8)
-    offset=start+8;found=0
-    while offset<cd-24:
-        n=u(data,offset,8)
-        if u(data,offset+8)==0x7109871a:
-            found+=1
-            raw=one(one(data[offset+12:offset+8+n]))
-        offset+=n+8
-    assert offset==cd-24 and found==1
-    signed,rest=prefix(raw);sigs,rest=prefix(rest)
-    pub=one(rest);record=one(sigs);assert u(record,0)==259
-    sig=one(record[4:]);digests,rest=prefix(signed);certs,rest=prefix(rest)
-    assert one(rest)==b''
-    cert=x509.load_der_x509_certificate(one(certs))
-    assert pub==cert.public_key().public_bytes(serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo)
-    record=one(digests);assert u(record,0)==259
-    expected=one(record[4:])
-    chunks=[]
-    for section in (data[:start],data[cd:end],data[end:end+16]+start.to_bytes(4,'little')+data[end+20:]):
-        stream=io.BytesIO(section)
-        while part:=stream.read(1048576):chunks.append(hashlib.sha256(struct.pack('<BI',165,len(part))+part).digest())
-    assert hashlib.sha256(struct.pack('<BI',90,len(chunks))+b''.join(chunks)).digest()==expected
-    with tempfile.TemporaryDirectory() as folder, zipfile.ZipFile(path) as z:
-        d=Path(folder)
-        (d/'pub.pem').write_bytes(cert.public_key().public_bytes(serialization.Encoding.PEM,serialization.PublicFormat.SubjectPublicKeyInfo))
-        (d/'signature').write_bytes(sig)
-        subprocess.run(['openssl','dgst','-sha256','-verify',str(d/'pub.pem'),'-signature',str(d/'signature')],input=signed,check=True)
-        cert1=pkcs7.load_der_pkcs7_certificates(z.read('META-INF/JMCOMIC.RSA'))[0]
-        assert cert1==cert
-        entries=z.read('META-INF/MANIFEST.MF').replace(b'\r\n ',b'').decode().split('\r\n\r\n')[1:-1]
-        files=set()
-        for entry in entries:
-            name,digest=entry.split('\r\n')
-            name=name.removeprefix('Name: ')
-            assert base64.b64encode(hashlib.sha256(z.read(name)).digest()).decode()==digest.removeprefix('SHA-256-Digest: ')
-            files.add(name)
-        assert set(z.namelist())-files=={'META-INF/MANIFEST.MF','META-INF/JMCOMIC.RSA','META-INF/JMCOMIC.SF'}
-        assert b'X-Android-APK-Signed: 2' in z.read('META-INF/JMCOMIC.SF')
-    result=subprocess.run(['java','-m','jdk.jartool/sun.security.tools.jarsigner.Main','-verify',path],capture_output=True,check=True)
-    assert b'jar verified.' in result.stdout
-    print('JAR v1 verified via JDK. Self-signed persistent certificate without timestamp. Content digests checked for',len(entries),'entries.')
-    print('V2 digest and OpenSSL signature verified. Same certificate for v1 and v2.')
-    print('Certificate SHA-256',hashlib.sha256(one(certs)).hexdigest())
-    print('APK SHA-256',hashlib.sha256(data).hexdigest())
-verify(sys.argv[1])
+import re
+import ssl
+import subprocess
+
+# Public identity pinned by the v2.2.2 release workflow (the books application).
+PACKAGE = "app.local.jmreader.books"
+CERT_SHA256 = "878b0d9c677bb52e0d4224007beb863e627993cee24b81101399fa67fe42864e"
+
+
+def check_signers(report, jar_certificate):
+    # Delegate parsing and verification of all APK signing blocks to apksigner.
+    # v2.2.2 also carries a v3 signer and its v2 signed attributes are nonempty.
+    for line in ("Verified using v1 scheme (JAR signing): true",
+                 "Verified using v2 scheme (APK Signature Scheme v2): true",
+                 "Number of signers: 1"):
+        if line not in report.splitlines():
+            raise ValueError("Missing apksigner verification: " + line)
+    fingerprints = re.findall(
+        r"^(?:V[0-9.]+ Signer:|Signer #\d+) certificate SHA-256 digest: ([0-9a-fA-F]{64})$",
+        report, re.MULTILINE)
+    if {value.lower() for value in fingerprints} != {CERT_SHA256}:
+        raise ValueError("APK signing certificate missing or different from v2.2.2")
+    if hashlib.sha256(jar_certificate).hexdigest() != CERT_SHA256:
+        raise ValueError("JAR signing certificate differs from v2.2.2")
+
+
+def verify(path, version=None, code=None):
+    path = Path(path).resolve(strict=True)
+
+    def output(*cmd):
+        return subprocess.check_output([*cmd, path], text=True, encoding="utf-8")
+
+    report = output("apksigner", "verify", "--verbose", "--print-certs")
+    pem = output("keytool", "-printcert", "-rfc", "-jarfile")
+    certificates = re.findall(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", pem, re.S)
+    if len(certificates) != 1:
+        raise ValueError("Expected one JAR signing certificate")
+    check_signers(report, ssl.PEM_cert_to_DER_cert(certificates[0]))
+    subprocess.run(["zipalign", "-c", "4", path], check=True)
+    package = output("aapt", "dump", "badging").splitlines()[0]
+    fields = dict(re.findall(r"(\w+)='([^']*)'", package))
+    if not package.startswith("package: ") or fields.get("name") != PACKAGE:
+        raise ValueError("Expected the v2.2.2 application ID")
+    if version is not None and fields.get("versionName") != version:
+        raise ValueError("Unexpected versionName")
+    if code is not None and fields.get("versionCode") != str(code):
+        raise ValueError("Unexpected versionCode")
+    print("Verified", PACKAGE, fields["versionName"], fields["versionCode"], "alignment and Android signatures")
+    print("Certificate SHA-256", CERT_SHA256)
+    print("APK SHA-256", hashlib.sha256(path.read_bytes()).hexdigest())
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("apk", type=Path)
+    parser.add_argument("--version")
+    parser.add_argument("--code", type=int)
+    args = parser.parse_args()
+    try:
+        verify(args.apk, args.version, args.code)
+    except FileNotFoundError as exc:
+        parser.exit(1, f"Missing file or tool: {exc.filename}. Check the APK, Android SDK Build Tools and JDK on PATH.\n")

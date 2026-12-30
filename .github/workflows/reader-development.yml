@@ -17,6 +17,15 @@ jobs:
           sparse-checkout: |
             reader
             v2.1.15
+            v2.2.2
+      - name: Verify the signed v2.2.2 upgrade baseline with Android SDK tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=v2.2.2/JMComic-2.2.2.apk
+          echo "109c43e75075b327b030038ba6da9c7cedfe19ec51641db04e3f8a97357fad2e  $apk" | sha256sum -c -
+          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          PATH="$tools:$PATH" python3 reader/tests/verify.py "$apk" --version 2.2.2 --code 20202
       - name: Build and check the preview using synthetic data
         working-directory: reader
         run: |
