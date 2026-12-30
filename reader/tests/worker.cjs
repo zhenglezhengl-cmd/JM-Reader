@@ -1,10 +1,10 @@
 'use strict';
 const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict'),path=require('node:path');
 const worker=fs.readFileSync(path.join(process.argv[2],'service-worker.js'),'utf8');
-const events={},removed=[],mine='offline-cache-v1';
+const events={},removed=[],mine='offline-cache-v2';
 const ctx={
   URL,Response, self:{skipWaiting(){},location:{origin:'http://localhost'},clients:{claim(){}},addEventListener:(k,f)=>events[k]=f},
-  caches:{keys:async()=>['other-app','downloads',mine,'offline-cache-v2.1.15','offline-cache-v2.1.15-fix2','offline-cache-v2.1.15-fix3','offline-cache-v2.1.15-fix4','offline-cache-v2.1.15-fix5','offline-cache-v2.1.16','offline-cache-v2.1.17','offline-cache-v2.1.18','offline-cache-v2.1.19','offline-cache-v2.2.0','offline-cache-v2.2.1','offline-cache-v2.2.2'],delete:async k=>removed.push(k),
+  caches:{keys:async()=>['other-app','downloads',mine,'offline-cache-v1','offline-cache-v2.1.15','offline-cache-v2.1.15-fix2','offline-cache-v2.1.15-fix3','offline-cache-v2.1.15-fix4','offline-cache-v2.1.15-fix5','offline-cache-v2.1.16','offline-cache-v2.1.17','offline-cache-v2.1.18','offline-cache-v2.1.19','offline-cache-v2.2.0','offline-cache-v2.2.1','offline-cache-v2.2.2'],delete:async k=>removed.push(k),
     open:async()=>({addAll:async()=>{throw Error('quota')},put:async()=>{throw Error('quota')}}),match:async (r,o)=>o.cacheName===mine?new Response('cached'):null},
   fetch:async()=>new Response('network')
 };
@@ -17,7 +17,7 @@ async function emit(type,override={}){
   return result?.text();
 }
 (async()=>{
-  await emit('activate');assert.deepEqual(removed,['offline-cache-v2.1.15','offline-cache-v2.1.15-fix2','offline-cache-v2.1.15-fix3','offline-cache-v2.1.15-fix4','offline-cache-v2.1.15-fix5','offline-cache-v2.1.16','offline-cache-v2.1.17','offline-cache-v2.1.18','offline-cache-v2.1.19','offline-cache-v2.2.0','offline-cache-v2.2.1','offline-cache-v2.2.2']);console.log('PASS 只清理已知旧版缓存');
+  await emit('activate');assert.deepEqual(removed,['offline-cache-v1','offline-cache-v2.1.15','offline-cache-v2.1.15-fix2','offline-cache-v2.1.15-fix3','offline-cache-v2.1.15-fix4','offline-cache-v2.1.15-fix5','offline-cache-v2.1.16','offline-cache-v2.1.17','offline-cache-v2.1.18','offline-cache-v2.1.19','offline-cache-v2.2.0','offline-cache-v2.2.1','offline-cache-v2.2.2']);console.log('PASS 只清理已知旧版缓存');
   await emit('install');console.log('PASS 离线预缓存失败不阻止新版本安装');
   const keys=ctx.caches.keys;ctx.caches.keys=async()=>{throw Error('quota')};let claimed=false;
   ctx.self.clients.claim=()=>{claimed=true};await emit('activate');assert.equal(claimed,true);

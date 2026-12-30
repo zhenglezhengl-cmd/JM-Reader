@@ -174,14 +174,14 @@ async function suite(){
     const start=h.now();await h.wait(x.p.testImages());assert.ok(h.now()-start<=6800);
     assert.equal(x.current(),'1');assert.match(x.p.state().imageText,/保留/);await h.wait(h.request());
   });
-  const versionData=(v='2')=>{
+  const versionData=(v='3')=>{
     const name='JMComic-'+v+'.apk';
     return {tag_name:'v'+v,draft:false,prerelease:false,assets:[{name,state:'uploaded',size:5300000,
       browser_download_url:'https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v'+v+'/'+name}]}
   };
   await test('GitHub 正式版按数字比较，拒绝草稿、测试版、降级和异站附件',async()=>{
     const h=simulate();await h.boot();const {p}=services(h);
-    assert.equal(p.release(versionData('1')),null);assert.throws(()=>p.release(versionData('2.2.2')));assert.throws(()=>p.release(versionData('01')));
+    assert.equal(p.release(versionData('2')),null);assert.equal(p.release(versionData('1')),null);assert.throws(()=>p.release(versionData('2.2.2')));assert.throws(()=>p.release(versionData('01')));
     assert.equal(p.release(versionData('10')).version,'10');
     for(const flag of ['draft','prerelease'])assert.throws(()=>p.release({...versionData(),[flag]:true}));
     const data=versionData();data.assets[0].browser_download_url='https://bad.example.org/';assert.throws(()=>p.release(data));
@@ -609,7 +609,15 @@ async function suite(){
     const render=()=>{index=0;effects=[];return walk(v.default())};
     render();effects[2]();const normal=render();
     const menu=normal.find(x=>x.type===v.menu);assert.ok(menu);
-    const links=walk(v.menu(menu.props)).filter(x=>x.type==='link');assert.equal(links.length,6);
+    const shortcuts=v.menu(menu.props);
+    await test('首页只渲染六个分类，不插入阅读工具或深色实底容器',()=>{
+      assert.equal(shortcuts.type,'nav');assert.equal(shortcuts.props['aria-label'],'首页分类');
+      assert.equal(walk(shortcuts).some(x=>x.type===ctx.JMPlus.Settings),false);
+      assert.equal(walk(shortcuts).some(x=>/bg-(nbk|black|bbk|white)/.test(x.props?.className)),false);
+      assert.equal(normal.some(x=>x.type===ctx.JMPlus.Settings),false);
+      assert.equal(normal[0].props.className,'jm-home');
+    });
+    const links=walk(shortcuts).filter(x=>x.type==='link');assert.equal(links.length,6);
     const group={id:'26',type:'promote',title:'更新',content:[{id:1,name:'清晨'},{id:2,name:'NTR'},{id:3,name:'AI 生成'}]};
     const home=()=>{
       const tree=render(),section=tree.find(x=>x.props?.listName==='mainList');

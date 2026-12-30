@@ -1,6 +1,8 @@
-# JMComic · 版本 1
+# JMComic · 版本 2
 
-独立 Android 应用，桌面名称为 JMComic。源自 2.2.3 开发分支，包名为 `app.local.jmreader.glass`，首次安装不会覆盖旧应用。只在个人中心的「设置 → 内容筛选」显示 NTR 和 AI 开关。应用保留原来的筛选逻辑，使用独立的本机存储。玻璃界面包含浅色、深色和降低透明度样式。阅读图片不加滤镜。
+首页只保留六个快捷分类，分类下方直接显示书目。离线书架、下载管理、关注作者、黑名单在个人中心和设置内。分类和书目共用连续背景。
+
+独立 Android 应用，桌面名称为 JMComic。源自 2.2.3 开发分支，包名为 `app.local.jmreader.glass`，可直接覆盖 JMComic 版本 1，与 2.2.x 系列独立安装。只在个人中心的「设置 → 内容筛选」显示 NTR 和 AI 开关。应用保留原来的筛选逻辑，使用独立的本机存储。玻璃界面包含浅色、深色和降低透明度样式。阅读图片不加滤镜。
 
 ## 构建与验证
 
@@ -14,6 +16,7 @@ python3 tests/check.py "$work/base.apk" "$work/unsigned.apk"
 python3 tests/signing.py
 python3 tests/upgrade.py "$work/unsigned.apk" --unsigned
 python3 tests/verify.py ../v1/JMComic-1.apk --version 1 --code 1
+python3 tests/upgrade.py ../v2/JMComic-2.apk
 ```
 
 浏览器测试使用模拟书目和图片，不需要真实账号。
@@ -21,12 +24,14 @@ python3 tests/verify.py ../v1/JMComic-1.apk --version 1 --code 1
 ```sh
 npm install --prefix "$work" --ignore-scripts --no-save --no-package-lock playwright-core@1.54.2
 python3 -m zipfile -e "$work/unsigned.apk" "$work/web"
-NODE_PATH="$work/node_modules" CHROME="$(command -v google-chrome)" node tests/browser.cjs "$work/web/assets/public"
+export NODE_PATH="$work/node_modules" CHROME="$(command -v google-chrome)"
+node tests/home.cjs "$work/web/assets/public"
+node tests/browser.cjs "$work/web/assets/public"
 ```
 
 ## 保持更新兼容
 
-正式版只使用固定包名和版本 1 的签名。后续使用递增整数版本，例如 `2`、`3`，同步调整版本名、版本码、设置页、诊断报告、更新逻辑及缓存名。标签格式为 `v2`，对应附件 `JMComic-2.apk`。应用从 GitHub Latest 和 `main/update/jmcomic.json` 检查整数版本，忽略旧系列。模拟更新不代表真机已验证。
+正式版只使用固定包名和版本 1 的签名。后续使用递增整数版本，例如 `3`、`4`，同步调整版本名、版本码、设置页、诊断报告、更新逻辑及缓存名。标签格式为 `v3`，对应附件 `JMComic-3.apk`。应用从 GitHub Latest 和 `main/update/jmcomic.json` 检查整数版本，忽略旧系列。模拟更新不代表真机已验证。
 
 在可信的本机执行 `python3 sign_release.py "$JM_KEYSTORE_PATH" "$NEW_OUTPUT_DIRECTORY"`。密钥和密码不得存入仓库或构建日志。发布前用 Android SDK 校验签名、对齐、应用标识及版本。测试用的 `--preview` 使用其他包名，不能升级正式版。
 

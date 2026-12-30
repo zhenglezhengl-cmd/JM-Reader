@@ -23,8 +23,16 @@ def home(s):
     # Preserve the route selector and the explicit age confirmation. No timed ad stage.
     s=span(s,'const P=e=>{const{bannerList:t,adFreeStatus:s}=e,','d=sessionStorage.getItem("novelSearchQuery")','const P=e=>{const {t:i}=(0,l.Bd)(),')
     s=span(s,'c=(0,a.useMemo)((()=>(0,w.U_)(t,','m=[{icon:(0,C.jsx)(R.A,','')
-    s=span(s,'{icon:(0,C.jsx)("img",{src:"/images/coin.png",alt:"coin",className:"w-6 h-6"})','(0,C.jsxs)("div",{className:"text-black dark:text-white"', '''{icon:(0,C.jsx)("svg",{viewBox:"0 0 24 24",width:24,height:24,fill:"currentColor","aria-hidden":true,children:(0,C.jsx)("path",{d:"M12 21 3.8 13C-2 6.7 6.3-.3 12 5.6 17.7-.3 26 6.7 20.2 13Z"})}),label:"纯爱",link:"/?jm=love"}];return(0,C.jsxs)("div",{className:"bg-white dark:bg-nbk text-white",children:[''')
-    s=span(s,'(0,C.jsx)("div",{className:"w-full pt-3 dark:bg-black",children:(0,C.jsx)(r.N_,{to:"/week"', 'var W=s(95688)', '(0,C.jsx)(window.JMPlus.Settings,{R:a,Link:r.N_,compact:true})]})]})};')
+    # Render only the six shortcuts here. The tools remain in Member and Settings.
+    s=span(s,'{icon:(0,C.jsx)("img",{src:"/images/coin.png",alt:"coin",className:"w-6 h-6"})',
+        'var W=s(95688)', '''{icon:(0,C.jsx)("svg",{viewBox:"0 0 24 24",width:24,height:24,fill:"currentColor","aria-hidden":true,children:(0,C.jsx)("path",{d:"M12 21 3.8 13C-2 6.7 6.3-.3 12 5.6 17.7-.3 26 6.7 20.2 13Z"})}),label:"纯爱",link:"/?jm=love"}];
+      return(0,C.jsx)("nav",{className:"jm-home-shortcuts text-black dark:text-white","aria-label":"首页分类",
+        children:(0,C.jsx)("div",{className:"flex justify-around p-2 my-2 shadow-lg m-auto rounded-2xl",
+          children:m.map(e=>(0,C.jsxs)(r.N_,{to:e.link,state:{from:"/"},className:"flex flex-col items-center pt-2",
+            children:[e.icon,(0,C.jsx)("span",{children:e.label})]},e.link))})})};''')
+    s=one(s,'className:"h-full dark:bg-bk"','className:"jm-home"')
+    s=one(s,'renderText:w.S5,className:"overflow-y-visible"','renderText:w.S5,className:"jm-home-feed overflow-y-visible"')
+    s=one(s,'{ref:ke,children:(0,C.jsx)(I.A,{title:"new"','{ref:ke,className:"jm-home-latest",children:(0,C.jsx)(I.A,{title:"new"')
     s=span(s,'(0,C.jsx)("div",{className:"flex justify-center items-center mx-auto mt-24 overflow-hidden",children:', '(0,C.jsx)(window.JMNet.Panel,','null,')
     s=one(s,'advance:()=>o?n(2):n()', 'advance:()=>n(2)')
     s=one(s,'bg-[#545454] absolute left-0 top-0 z-50 pb-20 overflow-y-auto','jm-connecting absolute left-0 top-0 z-50 pb-20 overflow-y-auto')
@@ -84,7 +92,7 @@ def extra(k,s):
         s=span(s,',L=null===g||void 0===g||null===(t=g.link)', ';return(0,K.jsx)(K.Fragment','')
         s=span(s,'Array.isArray(y)&&y.map(((e,t)=>(0,K.jsxs)("li",','Array.isArray(_[2].setting)','')
         s=span(s,';const n=await h((0,wt.pC)({lang:s,ipcountry:s,v:c.ad_cache_version}', '},showSnackbar:u,setConfig:m','')
-        s=one(s,'children:["v","2.1.15"]','children:["v","1"]')
+        s=one(s,'children:["v","2.1.15"]','children:["v","2"]')
         s=one(s,'children:[(0,K.jsx)("ul",{className:"pt-1 text-base"', 'children:[(0,K.jsx)(window.JMPlus.Settings,{R:i,Link:jmLink,filters:true}),(0,K.jsx)("ul",{className:"pt-1 text-base"')
     if k in ('9827','9630'):
         import re
@@ -122,7 +130,7 @@ def reliable(k,s):
     if k=='main':
         s=one(s,'jmDaily(g),','jmDaily(g),window.JMPlus.useServices(o,g,m),')
     if k=='5169':
-        s=one(s,'i.map((e=>{var s,i,a;return(0,C.jsxs)("div",{className:"bg-white dark:bg-nbk','i.map(((e,jmIndex)=>window.JMPlus.guard(a,String(e.id??jmIndex),()=>{var s,i,a;return(0,C.jsxs)("div",{className:"bg-white dark:bg-nbk')
+        s=one(s,'i.map((e=>{var s,i,a;return(0,C.jsxs)("div",{className:"bg-white dark:bg-nbk','i.map(((e,jmIndex)=>window.JMPlus.guard(a,String(e.id??jmIndex),()=>{var s,i,a;return(0,C.jsxs)("div",{className:"jm-home-section')
         s=one(s,'},e.id)}))),"mainList"===s','},e.id)},e)))),"mainList"===s')
         s=one(s,'children:e.content.map((s=>{var i;return(0,C.jsxs)(b.qr,{className:"p-2",children:[','children:e.content.map(((s,jmPos)=>{var i;return(0,C.jsxs)(b.qr,{className:"p-2",children:window.JMPlus.guard(jmReact,jmPos,()=>[')
         s=one(s,'children:"blogs"===e.type?s.date:s.author})]},s.id)','children:"blogs"===e.type?s.date:s.author})],s,"card")},s.id)')
