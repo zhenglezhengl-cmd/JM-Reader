@@ -49,6 +49,9 @@
 #root .jm-tabs button{flex:1 1 110px}
 #root .jm-lists button[aria-expanded=true],#root .jm-lists button[type=submit],#root .jm-authors button[aria-pressed=true]{background:var(--jm-ink);color:var(--jm-paper);border-color:var(--jm-ink)}
 .jm-manager{padding:6px 0 2px}
+#root .jm-manager button:disabled{opacity:.5;cursor:not-allowed}
+.jm-manager [role=alert]{margin-top:8px;padding:10px;border:1px solid var(--jm-line);border-radius:11px}
+.jm-manager [role=alert] button{margin-top:6px}
 .jm-manager form{margin-top:10px}
 #root .jm-manager input{flex:1 1 100px;font-weight:400;background:var(--jm-paper);font-size:16px}
 #root .jm-manager input::placeholder{color:var(--jm-sub)}

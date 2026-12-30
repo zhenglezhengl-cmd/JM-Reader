@@ -1,7 +1,7 @@
-// JMComic 2.2.2. Keep diagnostic text strictly independent of exception details and user data.
+// JMComic. Keep diagnostic text strictly independent of exception details and user data.
 (()=>{
   "use strict";
-  const plus=window.JMPlus,net=window.JMNet,VERSION="2.2.2";
+  const plus=window.JMPlus,net=window.JMNet,VERSION="1";
   const listeners=new Set(),events=[];
   let revision=0;
   function emit(){revision++;for(const f of listeners)f(revision)}
@@ -69,24 +69,28 @@
   const latest="https://api.github.com/repos/"+repo+"/releases/latest";
   const read=k=>{try{return localStorage.getItem(k)}catch{return null}};
   const save=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
-  let updateText="当前版本 "+VERSION,download="",checking=null,automaticAt=0;
+  let updateText="当前版本 "+VERSION,offer=null,checking=null,automaticAt=0,retryOnline=false;
+  function newer(version,base){
+    return Number(version)>Number(base);
+  }
   function release(data){
-    const match=/^v(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/.exec(data?.tag_name);
+    const match=typeof data?.tag_name==="string"&&/^v([1-9]\d{0,8})$/.exec(data.tag_name);
     if(!match||data.draft!==false||data.prerelease!==false)throw Error("格式");
-    const version=match[0].slice(1),current=VERSION.split(".").map(Number);
-    const diff=match.slice(1).map((v,i)=>Number(v)-current[i]).find(x=>x!==0);
+    const version=match[0].slice(1);
     const name="JMComic-"+version+".apk",url=root+"/download/v"+version+"/"+name;
-    if(!Array.isArray(data.assets)||!data.assets.some(a=>a?.name===name&&a.state==="uploaded"&&a.size>0&&a.browser_download_url===url))
+    if(!Array.isArray(data.assets)||!data.assets.some(a=>a?.name===name&&a.state==="uploaded"&&Number.isSafeInteger(a.size)&&a.size>0&&a.browser_download_url===url))
       throw Error("格式");
-    return diff>0?{version,url}:null;
+    return newer(version,VERSION)?{version,url}:null;
   }
   // Only accept public metadata. The APK link is reconstructed from a fixed repository.
-  const raw="https://raw.githubusercontent.com/"+repo+"/main/update/stable.json";
-  const cdn="https://cdn.jsdelivr.net/gh/"+repo+"@main/update/stable.json";
+  const raw="https://raw.githubusercontent.com/"+repo+"/main/update/jmcomic.json";
+  const cdn="https://cdn.jsdelivr.net/gh/"+repo+"@main/update/jmcomic.json";
   const delayKey="jm.update.retryAfter";
-  async function lookup(url,ms){
-    return net.timed(ms,null,async signal=>{
+  async function lookup(url,ms,parent){
+    return net.timed(ms,parent,async signal=>{
       const r=await fetch(url,{credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",cache:"no-store",signal});
+      // Some WebView bridges deliver headers even after cancellation.
+      if(signal.aborted)throw Error("cancelled");
       if(!r.ok){
         if(url===latest&&(r.status===403||r.status===429)){
           const retry=Number(r.headers?.get?.("Retry-After"))*1000;
@@ -101,16 +105,17 @@
       return release(data);
     });
   }
-  async function available(){
+  async function available(signal){
     const until=Number(read(delayKey)),remaining=until-Date.now();
     const skip=remaining>0&&remaining<=86400000;
     let first=null;
     for(const url of skip?[raw,cdn]:[latest,raw,cdn]){
-      if(window.navigator?.onLine===false)throw Error("offline");
+      if(signal.aborted||window.navigator?.onLine===false)throw Error("offline");
       try{
-        const info=await lookup(url,url===latest?4300:3600);
+        const info=await lookup(url,url===latest?4300:3600,signal);
         return {info,backup:url!==latest};
       }catch(err){
+        if(signal.aborted)throw Error("offline");
         first??=err;
         report("update",err);
       }
@@ -119,20 +124,42 @@
   }
   function check(manual=false){
     if(checking)return checking;
-    if(!manual){
+    if(!manual&&window.navigator?.onLine===false)return;
+    if(!manual&&!retryOnline){
       const age=Date.now()-Number(read("jm.update.checked")||0);
       if(age>=0&&age<21600000&&!read("jm.update.new"))return;
-      if(automaticAt&&Date.now()-automaticAt<300000)return;
-      if(window.navigator?.onLine===false)return;
+      const since=Date.now()-automaticAt;
+      if(automaticAt&&since>=0&&since<300000)return;
     }
-    automaticAt=Date.now();updateText="正在检查正式版…";
-    checking=available().then(({info,backup})=>{
+    const controller=new AbortController(),cancel=()=>controller.abort();
+    window.addEventListener?.("offline",cancel);
+    retryOnline=false;automaticAt=Date.now();updateText="正在检查正式版…";
+    checking=available(controller.signal).then(({info,backup})=>{
+      if(controller.signal.aborted)throw Error("offline");
       window.JMDoctor?.log("update",backup?"fallback":info?"available":"fresh");
-      download=info?.url||"";
-      updateText=(info?"可更新至 "+info.version:backup?"备用清单未发现新版":"已是最新正式版")+(info&&backup?" · 备用清单":"");
-      save("jm.update.checked",String(Date.now()));save("jm.update.new",info?.version||"");
-    }).catch(e=>{updateText="检查更新失败 · "+report("update",e)+(download?"，保留上次链接":"，可打开发布页")})
-      .finally(()=>{checking=null;emit()});
+      // A mirror can lag behind a release. Only GitHub Latest can withdraw an
+      // offer already confirmed in this session or cache a negative for 6 h.
+      if(backup&&offer&&(!info||newer(offer.version,info.version))){
+        updateText="备用清单较旧，保留上次确认的 "+offer.version+" 下载链接";
+      }else{
+        offer=info;
+        updateText=info?"可更新至 "+info.version+(backup?" · 备用清单":""):
+          backup?"备用清单暂未发现新版":"已是最新正式版";
+      }
+      save("jm.update.checked",backup?"":String(Date.now()));
+      save("jm.update.new",offer?.version||"");
+    }).catch(e=>{
+      retryOnline=controller.signal.aborted||window.navigator?.onLine===false;
+      const why=report("update",retryOnline?Error("offline"):e);
+      updateText="检查更新失败 · "+why+(retryOnline?"，恢复后自动重试":"")+
+        (offer?"，保留上次链接":retryOnline?"":"，可打开发布页");
+      save("jm.update.checked","");
+    }).finally(()=>{
+      window.removeEventListener?.("offline",cancel);
+      checking=null;emit();
+      // The online event may have arrived before the failed check settled.
+      if(retryOnline&&window.navigator?.onLine!==false&&!window.document?.hidden)return check();
+    });
     emit();return checking;
   }
 
@@ -266,6 +293,7 @@
     },[g.hostReady,g.setting,g.host,g.app_img_shunt,g.imgSource,g.lang]);
   }
   function Tools({R,compact=false}){
+    const download=offer?.url;
     const h=R.createElement,[open,set]=R.useState(false),[copy,msg]=R.useState("");
     watch(R);
     const [busy,setBusy]=R.useState(()=>net.snapshot().busy),[direct,setDirect]=R.useState(()=>net.snapshot().direct);
@@ -274,7 +302,7 @@
     const btn=(t,fn,disabled=false)=>h("button",{type:"button",onClick:fn,disabled},t);
     if(compact)return download?h("div",{className:"jm-tools"},link(download,updateText+" · 下载 APK")):null;
     return h("section",{className:"jm-tools","aria-label":"版本和网络诊断"},
-      h("div",null,h("strong",null,"JMComic "+VERSION),btn("检查更新",()=>check(true),!!checking)),
+      h("div",null,h("strong",null,"JMComic"),btn("检查更新",()=>check(true),!!checking)),
       h("p",{role:"status"},updateText),download&&link(download,"下载正式版 APK"),download&&h("p",null,"下载后请在系统中打开 APK 并确认安装。")," ",link(root+"/latest","GitHub 发布页"),
       h("div",null,h("span",null,imageText),btn("图片优选",()=>testImages(true),!!job||(!keys(config?.setting).length&&!config?.setting?.img_host)||String(config?.app_img_shunt)==="0")),
       h("div",null,h("button",{type:"button","data-jm-diag":open?"open":"closed","aria-expanded":open,onClick:()=>set(!open)},open?"收起诊断":"查看网络诊断"),btn("接口重测",()=>net.retest(),busy)),

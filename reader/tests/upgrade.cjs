@@ -3,8 +3,10 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const previous=fs.readFileSync(process.argv[2],'utf8');
 const repo='zhenglezhengl-cmd/JM-Reader';
-const href='https://github.com/'+repo+'/releases/download/v2.2.2/JMComic-2.2.2.apk';
-const example={draft:false,prerelease:false,tag_name:'v2.2.2',assets:[{name:'JMComic-2.2.2.apk',state:'uploaded',size:5655521,browser_download_url:href}]};
+const version=process.argv[4]||'2';
+const name='JMComic-'+version+'.apk';
+const href='https://github.com/'+repo+'/releases/download/v'+version+'/'+name;
+const example={draft:false,prerelease:false,tag_name:'v'+version,assets:[{name,state:'uploaded',size:5655521,browser_download_url:href}]};
 const latest=process.argv[3]?JSON.parse(fs.readFileSync(process.argv[3],'utf8')):example;
 const tick=()=>new Promise(r=>setImmediate(r));
 async function verify(manual){
@@ -23,7 +25,7 @@ async function verify(manual){
  }
  await tick();assert.deepEqual(requests,['https://api.github.com/repos/'+repo+'/releases/latest']);
  const link=flat(view()).find(n=>n.type==='a'&&n.props.href===href);
- assert.ok(link);assert.equal(store.get('jm.update.new'),'2.2.2');
- console.log('PASS',manual?'2.2.1 手动检查可忽略六小时缓存':'2.2.1 自动检查可识别 2.2.2 正式版',link.props.href);
+ assert.ok(link);assert.equal(store.get('jm.update.new'),version);
+ console.log('PASS',manual?'旧版手动检查可忽略六小时缓存':'旧版自动检查识别正式版',version);
 }
 (async()=>{await verify(false);await verify(true)})().catch(e=>{console.error(e);process.exitCode=1})

@@ -81,15 +81,19 @@
     if(pending)pending.result=data;
     else commit({...data,folder_list:foldersOf(data.folder_list)});
   }
-  function useController(R,props){
-    const {kind,user,data,edit,setEdit,dialog,page,setPage,load,commit,loading,notify,
-      move,remove,clear,scrollTop,paged,loggedIn}=props;
-    const pageKey=kind==="novel"?"novelFavoriteLoadMore":"favoriteLoadMore";
+  function shelfSource({user,data,edit,paged}){
     const owner=String(user?.uid??"");
     const folder=String(edit.folder_id??""), order=edit.o||"mr";
-    const current={folder_id:folder,folder_name:edit.folder_name||"",o:order};
     const stamp=data.jmSource;
     const matches=stamp&&stamp.owner===owner&&stamp.paged===paged&&stamp.folder_id===folder&&stamp.o===order;
+    return {owner,folder,order,stamp,matches};
+  }
+  function useController(R,props,source,books){
+    const {kind,data,edit,setEdit,dialog,page,setPage,load,commit,loading,notify,
+      move,remove,clear,scrollTop,paged,loggedIn}=props;
+    const pageKey=kind==="novel"?"novelFavoriteLoadMore":"favoriteLoadMore";
+    const {owner,folder,order,stamp,matches}=source;
+    const current={folder_id:folder,folder_name:edit.folder_name||"",o:order};
     const [pending,setPending]=R.useState(false);
     const [failure,setFailure]=R.useState(null);
     const [target,setTarget]=R.useState(null);
@@ -163,22 +167,52 @@
     function closeMove(){
       setTarget(null);
       dialog(prev=>({...prev,folder:false}));
+      if(edit.type==="move")update(edit.edit?{type:""}:reset);
     }
     function cancelConfirmation(){
+      if(active.current!==mutate)return;
+      active.current=null;
       update(edit.edit?{alert:false,message:"",type:""}:reset);
     }
-    async function mutate(operation) {
-      if(!loggedIn||busy||guard.current||!matches)return;
-      const ids=String(edit.aid??"").split(",").filter(Boolean);
-      const keys=new Set(data.list.map(id));
-      if(!ids.length||!ids.every(key=>keys.has(key))||new Set(ids).size!==ids.length){
-        notify?.("收藏列表已变化，请重新选择","error");return;
+    const ids=String(edit.aid??"").split(",").filter(Boolean);
+    const checked=new Set(ids);
+    const selected=ids.length?books.filter(book=>checked.has(id(book))):[];
+    const chosen=selected.map(id);
+    const active=R.useRef(null);
+    function reselect(remaining,message="收藏列表已变化，请重新确认选择"){
+      active.current=null;
+      closeMove();
+      const keep=edit.edit&&remaining.length>0;
+      update({...reset,edit:!!keep,aid:keep?remaining.join(","):""});
+      notify?.(message,"info");
+    }
+    // The move dialog calls close and confirm in the same click. Retire its
+    // callbacks on the next committed render, not between those two calls.
+    R.useLayoutEffect(()=>{
+      if(!loggedIn||!owner||!matches||busy||guard.current)return;
+      if((edit.edit||edit.alert||edit.type==="move")&&ids.length!==chosen.length){
+        reselect(chosen);return;
       }
+      active.current=mutate;
+      return ()=>{active.current=null};
+    });
+    async function mutate(operation) {
+      if(active.current!==mutate||guard.current)return;
       const moving=operation==="move";
+      if(moving?edit.type!=="move":!edit.alert||edit.type!=="del_comic")return;
+      const cachedOwner=cache("memberInfo")?.uid;
+      if(cachedOwner!=null&&String(cachedOwner)!==owner){
+        reselect([],"账号已切换，请重新打开收藏夹");return;
+      }
+      // A filter or newly learned tag can change before React paints the next grid.
+      // An incomplete selection always needs fresh confirmation.
+      const visible=kind==="comic"?window.JMPlus.visibleSelection(selected).map(id):chosen;
+      if(!ids.length||ids.length!==visible.length){reselect(visible);return}
       const dest=allowedFolders.find(v=>String(v.FID)===String(target?.folder_id));
       if(moving&&!dest){
         notify?.(allowedFolders.length?"请先选择目标文件夹":"请先新建其他文件夹","info");return;
       }
+      active.current=null;
       const token={};guard.current=token;setPending(true);
       closeMove();update({alert:false});
       let res;
@@ -214,8 +248,13 @@
     const moveProps={
       folderList:allowedFolders,
       editFolder:{...edit,folder_id:target?.folder_id??"",folder_name:target?.folder_name??""},
-      setEditFolder:setTarget,setDialogOpen:closeMove,handleEditFolder:()=>mutate("move")
+      setEditFolder:value=>{
+        if(active.current!==mutate)return;
+        active.current=null;setTarget(value);
+      },
+      setDialogOpen:()=>{if(active.current===mutate)closeMove()},
+      handleEditFolder:()=>mutate("move")
     };
     const alertProps={setEdit:cancelConfirmation,handleAction:()=>mutate("remove")};
-    return {busy,failure,retry,go,moveProps,alertProps,matches,pending};
+    return {busy,failure,retry,go,moveProps,alertProps,matches,pending,chosen};
   }

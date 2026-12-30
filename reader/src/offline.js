@@ -45,7 +45,7 @@
   }
   function compatible(task,m){
     return task.scramble===m.scramble&&task.files?.length===m.pages.length&&
-      m.pages.every((x,i)=>x.file===task.files[i]&&x.render===task.names[i]);
+      task.names?.length===m.pages.length&&m.pages.every((x,i)=>x.file===task.files[i]&&x.render===task.names[i]);
   }
   function dbOpen(){
     return new Promise((resolve,reject)=>{
@@ -73,8 +73,9 @@
   const put=(db,t)=>transaction(db,["tasks"],true,s=>s.put(t,t.key));
   const fmt=n=>n>0?(n<MB?Math.ceil(n/1024)+" KB":(n/MB).toFixed(1)+" MB"):"0 MB";
   const status={queue:"等待中",run:"下载中",pause:"已暂停",done:"已完成",error:"未完成"};
+  const outOfSpace=e=>e?.name==="QuotaExceededError";
   function explain(e){
-    return e?.name==="QuotaExceededError"?"空间不足，请清理缓存后继续":
+    return outOfSpace(e)?"空间不足，请释放存储空间后继续":
       ({offline:"网络断开，联网后可继续",access:"请检查登录和章节阅读权限",empty:"未获取到可读图片",address:"图片地址不可用",
        storage:"离线存储不可用，请检查可用空间",change:"章节内容已变更，请删除旧任务后重新下载",
        large:"单张图片过大",timeout:"请求超时",decode:"图片损坏，请重新下载",route:"暂时没有可用的备用图片线路",
@@ -84,6 +85,8 @@
   let cfg={},client,path,render,owner=null,dbPromise,serial=Promise.resolve(),running=null,current=null,epoch=0;
   let mainReader=null;
   let tasks=new Map(),tmp=new Map(),cacheSize=configInt("jm.temp.mb",[0,64,128,256,512],128);
+  // Recheck interrupted downloads once on first resume, not on every reconnect.
+  const recovered=new Set();
   let age=configInt("jm.temp.days",[1,3,7,14,30],7),gen=0;
   const db=()=>dbPromise??=dbOpen().catch(e=>{dbPromise=null;throw e});
   function locked(fn){
@@ -94,7 +97,7 @@
     const next=g.logined?(id(g.memberInfo?.uid)||"pending"):"guest";
     if(owner===next)return;
     if(owner!==null){gen++;running?.abort();dismiss()}
-    owner=next;epoch++;tasks=new Map();tmp=new Map();current=null;
+    owner=next;epoch++;tasks=new Map();tmp=new Map();current=null;recovered.clear();
     loaded=null;
     if(W.indexedDB)load().catch(()=>{});
   }
@@ -105,15 +108,40 @@
     return loaded=locked(async()=>{
       const d=await db(),list=await all(d,"tasks"),cache=await all(d,"index");
       if(epoch!==token)stop();
-      tasks=new Map(list.filter(t=>t.key.startsWith(owner+"/")).map(t=>[t.key,t]));
-      tmp=new Map(cache.map(x=>[x.key,x]));
-      for(const t of tasks.values())if(["run","queue"].includes(t.state)){
+      const shelf=new Map(list.filter(t=>t.key.startsWith(owner+"/")).map(t=>[t.key,t]));
+      let writeError;
+      for(const t of shelf.values()){
         if(epoch!==token)stop();
-        t.state=intact(t)?"done":"pause";
-        t.error=t.state==="done"?"":"已保留进度，点继续";await put(d,t)
+        if(["run","queue"].includes(t.state)){
+          // A process kill can land between the last page commit and 'done'.
+          // Only that narrow case needs a scan before offering offline reading.
+          let interrupted=false;
+          if(intact(t)){
+            try{
+              const result=await inspectPages(d,t,t.count,true);
+              t.done=result.done;t.bytes=result.bytes;
+            }catch{
+              // One unreadable file must not lock the whole library on startup.
+              interrupted=true;
+            }
+            if(epoch!==token)stop();
+          }
+          t.state=!interrupted&&intact(t)?"done":"pause";
+          t.error=interrupted?"校验中断，点继续重试":t.state==="done"?"":"已保留进度，点继续";
+          // Replaying the same interrupted record on the next boot is safe.
+          // A failed status write must not hide chapters we can still read.
+          if(!writeError)try{await put(d,t)}catch(e){
+            writeError=e;W.JMDoctor?.failure("shelf",e);
+          }
+          if(t.state==="pause"&&outOfSpace(writeError))t.error=explain(writeError);
+        }
       }
       if(epoch!==token)stop();
-      await prune(d);
+      // Do not expose stale queued jobs to kick() while recovering this account.
+      tasks=shelf;
+      for(const t of tasks.values())if(t.count&&t.state!=="done")recovered.add(t.key);
+      tmp=new Map(cache.map(x=>[x.key,x]));
+      try{await prune(d)}catch(e){W.JMDoctor?.failure("shelf",e)}
     }).catch(e=>{if(epoch===token)loaded=null;throw e});
   }
   const total=items=>[...items.values()].reduce((n,t)=>n+t.bytes,0);
@@ -133,9 +161,21 @@
     return locked(async()=>{
       const meta=tmp.get(k);if(!meta)return;
       const d=await db(),b=await get(d,"temp",k);
-      if(!b||Date.now()-meta.at>age*day)return;
+      if(!b||Date.now()-meta.at>age*day){await deleteCacheEntry(d,k);return}
       meta.at=Date.now();await transaction(d,["index"],true,s=>s.put(meta,k));return b;
     });
+  }
+  // Run under locked() so an eviction cannot split a cache write.
+  async function deleteCacheEntry(d,k){
+    await transaction(d,["index","temp"],true,(a,b)=>{a.delete(k);b.delete(k)});
+    tmp.delete(k);
+  }
+  function discardCached(k){
+    const entry=tmp.get(k);
+    if(!entry)return;
+    return locked(async()=>{
+      if(tmp.get(k)===entry)await deleteCacheEntry(await db(),k);
+    }).catch(()=>{});
   }
   async function remember(k,blob,version){
     return locked(async()=>{
@@ -151,41 +191,45 @@
     check(signal);
     if(W.navigator?.onLine===false)throw Error("offline");
     if(!cfg.hostReady||!path||!client)throw Error("busy");
-    let data;
-    await client.fetchGet(path("API_COMIC_READ"),{id:t.c,express:cfg.express||""},r=>{if(r?.code===200)data=r.data},()=>{});
-    check(signal);
-    return manifest(t,data);
+    // Keep the queue responsive even when an older client ignores cancellation.
+    return net.timed(18000,signal,async request=>{
+      let data;
+      await client.fetchGet(path("API_COMIC_READ"),{id:t.c,express:cfg.express||""},
+        r=>{if(r?.code===200)data=r.data},()=>{},0,{signal:request});
+      check(request);
+      return manifest(t,data);
+    });
   }
   // Only process URLs supplied by the reader. The native fallback is limited to official image paths.
   async function bytes(url,signal){
     const u=origin(url);if(!u)throw Error("address");
-    const ac=new AbortController(),cancel=()=>ac.abort(),timer=setTimeout(cancel,15000);
-    signal.addEventListener("abort",cancel,{once:true});
-    try{
-      check(signal);
+    // Bound headers, body and the native fallback together. Aborting a fetch
+    // signal alone cannot settle an outstanding Capacitor bridge promise.
+    return net.timed(15000,signal,async request=>{
       let r;
-      try{r=await fetch(url,{signal:ac.signal,credentials:"omit",referrerPolicy:"no-referrer",redirect:"error",cache:"no-store"})}
+      try{r=await fetch(url,{signal:request,credentials:"omit",referrerPolicy:"no-referrer",redirect:"error",cache:"no-store"})}
       catch(e){
-        check(signal);
-        if(ac.signal.aborted)throw Error("timeout");
+        check(request);
         const cap=W.Capacitor;
         if(!cap?.isNativePlatform?.()||!cap?.nativePromise||!/^\/media\/(photos|albums)\//.test(u.pathname))throw e;
         const res=await cap.nativePromise("CapacitorHttp","get",{url:u.href,disableRedirects:true,
           responseType:"arraybuffer",connectTimeout:6500,readTimeout:14000});
-        check(signal);
+        check(request);
         if(res?.status!==200||typeof res.data!=="string")throw Error("image");
         if(res.data.length>32*MB)throw Error("large");
         const raw=atob(res.data),buf=new Uint8Array(raw.length);
         for(let i=0;i<raw.length;i++)buf[i]=raw.charCodeAt(i);
         return new Blob([buf],{type:"application/octet-stream"});
       }
+      check(request);
       if(r.status!==200)throw Error("image");
       if(Number(r.headers.get("Content-Length"))>24*MB)throw Error("large");
       return await r.blob();
-    }finally{signal.removeEventListener("abort",cancel);clearTimeout(timer)}
+    });
   }
   async function validated(blob,signal){
     check(signal);
+    if(!blob?.size||typeof blob.slice!=="function")throw Error("decode");
     if(blob.size>24*MB)throw Error("large");
     const b=new Uint8Array(await blob.slice(0,16).arrayBuffer()),tag=String.fromCharCode(...b);
     const type=tag.startsWith("RIFF")&&tag.slice(8,12)==="WEBP"?"webp":b[0]===255&&b[1]===216?"jpeg":
@@ -193,16 +237,58 @@
     if(!type)throw Error("decode");
     const img=new Image(),file=blob.slice(0,blob.size,"image/"+type),url=URL.createObjectURL(file);
     try{
-      img.src=url;await img.decode();
+      img.src=url;await net.timed(15000,signal,()=>img.decode());
       if(!img.naturalWidth||!img.naturalHeight||img.naturalWidth*img.naturalHeight>64000000)throw Error("decode");
       check(signal);return file;
     }finally{img.removeAttribute("src");URL.revokeObjectURL(url)}
   }
+  const corrupt=e=>e?.message==="decode"||e?.message==="large"||e?.name==="EncodingError";
+  async function inspectPages(d,t,count,verify,signal){
+    const token=epoch,found=new Set(await transaction(d,["pages"],false,p=>p.getAllKeys(range(t.key))));
+    // In this session each page and its byte counter were committed together.
+    // On a quick reconnect compare keys, without reopening every large blob.
+    if(!verify&&found.size===t.done&&Number.isSafeInteger(t.bytes)&&t.bytes>=0){
+      let matched=0;
+      for(let i=0;i<count&&matched<found.size;i++)if(found.has(t.key+"/"+i))matched++;
+      if(matched===found.size)return {found,bad:[],done:matched,bytes:t.bytes};
+    }
+    const bad=[];
+    let done=0,bytes=0;
+    for(let i=0;i<count;i++){
+      if(token!==epoch)stop();
+      check(signal);
+      const k=t.key+"/"+i;
+      if(!found.has(k))continue;
+      const blob=await get(d,"pages",k);
+      try{await validated(blob,signal)}catch(e){
+        check(signal);
+        if(!corrupt(e))throw e;
+        bad.push(i);found.delete(k);continue;
+      }
+      done++;bytes+=blob.size;
+    }
+    return {found,bad,done,bytes};
+  }
   function cacheKey(t,m,i){return [t.key,m.scramble,i,m.pages[i].file].join("/")}
+  function waitRetry(ms,signal){
+    return new Promise(resolve=>{
+      const timer=setTimeout(finish,ms);
+      function finish(){clearTimeout(timer);signal.removeEventListener("abort",finish);resolve()}
+      signal.addEventListener("abort",finish,{once:true});
+    });
+  }
   async function pageBlob(t,m,i,signal,temporary=false){
     const k=cacheKey(t,m,i),v=gen;
     check(signal);
-    let hit=await cached(k).catch(()=>null);check(signal);if(hit)return hit;
+    const hit=await cached(k).catch(()=>null);check(signal);
+    if(hit){
+      if(temporary)return hit;
+      // A cached image is only a candidate for a permanent page.
+      try{return await validated(hit,signal)}catch(e){
+        check(signal);if(!corrupt(e))throw e;
+        await discardCached(k);
+      }
+    }
     for(let attempt=0;attempt<3;attempt++){
       check(signal);if(W.navigator?.onLine===false)throw Error("offline");
       try{
@@ -212,7 +298,7 @@
       }catch(e){
         check(signal);
         if(attempt===2||["address","large"].includes(e.message))throw e;
-        await new Promise(resolve=>setTimeout(resolve,350*(attempt+1)));
+        await waitRetry(350*(attempt+1),signal);
       }
     }
   }
@@ -234,25 +320,46 @@
     kick();return count;
   }
   const intact=t=>!!t?.count&&t.done===t.count&&t.files?.length===t.count&&t.names?.length===t.count;
+  const readableTask=t=>intact(t)&&!recovered.has(t.key);
+  let quotaRevision=0;
+  // A full store cannot reliably persist another status change. The on-disk
+  // run/queue records are rechecked and paused by load() on the next start.
+  function holdDownloads(stoppedKey,e){
+    const full=outOfSpace(e);
+    if(full)quotaRevision++;
+    for(const [key,t] of tasks){
+      if(key!==stoppedKey&&!(full&&t.state==="queue"))continue;
+      if(t.state!=="queue"&&t.state!=="run")continue;
+      if(current===key)running?.abort();
+      const done=readableTask(t);
+      tasks.set(key,{...t,state:done?"done":"pause",error:done?"":explain(e)});
+    }
+    refresh();
+  }
   async function modify(key,action){
-    const token=epoch;
-    if(current===key&&["pause","remove","repair","offline"].includes(action))running?.abort();
+    const token=epoch,revision=quotaRevision;
+    const stopping=["pause","remove","repair","offline"].includes(action);
+    if(current===key&&stopping)running?.abort();
     await locked(async()=>{
       const t=tasks.get(key);
       if(!t||token!==epoch)return;
+      if(action==="resume"&&revision!==quotaRevision)return;
       const d=await db();
       if(action==="remove"){
         await transaction(d,["tasks","pages"],true,(s,p)=>{s.delete(key);p.delete(range(key))});
-        if(token===epoch){tasks.delete(key);forget(key)}
+        if(token===epoch){tasks.delete(key);recovered.delete(key);forget(key)}
       }else{
         if(t.state==="done"&&action!=="repair")return;
         if(["pause","offline"].includes(action)&&!["run","queue"].includes(t.state))return;
         if(action==="resume"&&["run","queue"].includes(t.state))return;
         const paused=action==="pause";
-        const next={...t,state:paused?(intact(t)?"done":"pause"):"queue",
+        const next={...t,state:paused?(readableTask(t)?"done":"pause"):"queue",
           error:action==="offline"?"联网后自动继续":""};
         await put(d,next);if(token===epoch){tasks.set(key,next);W.JMDoctor?.log("download",action)}
       }
+    }).catch(e=>{
+      if(token===epoch)holdDownloads(stopping?key:null,e);
+      throw e;
     });
     refresh();kick();
   }
@@ -271,45 +378,45 @@
         if(blob)p.put(blob,t.key+"/"+index);
         s.put(next,next.key);
       });
-      if(token===epoch){tasks.set(next.key,next);refresh()}
+      if(token===epoch){
+        tasks.set(next.key,next);
+        // The reader only needs chapter availability, not each downloaded page.
+        if(screen!=="read"||next.state!==prev.state)refresh();
+      }
     });
     (async()=>{
       await save({state:"run",error:""});
       const m=await fetchChapter(t,job.signal),count=m.pages.length;
       if(t.done&&!compatible(t,m))throw Error("change");
       const d=await db();
-      const found=new Set(await transaction(d,["pages"],false,p=>p.getAllKeys(range(t.key))));
-      const repair=t.count>0&&t.done===t.count;
-      let done=0,size=0,bad=[];
-      for(let i=0;i<count;i++){
-        const k=t.key+"/"+i;
-        if(!found.has(k))continue;
-        check(job.signal);
-        const blob=await get(d,"pages",k);
-        if(repair)try{await validated(blob,job.signal)}catch{check(job.signal);bad.push(i);found.delete(k);continue}
-        done++;size+=blob.size;
-      }
-      await save({count,done,bytes:size,files:m.pages.map(p=>p.file),names:m.pages.map(p=>p.render),scramble:m.scramble},null,0,bad);
+      const verify=recovered.has(t.key)||intact(t);
+      const {found,bad,done,bytes}=await inspectPages(d,t,count,verify,job.signal);
+      await save({count,done,bytes,files:m.pages.map(p=>p.file),names:m.pages.map(p=>p.render),scramble:m.scramble},null,0,bad);
+      if(token===epoch)recovered.delete(t.key);
       for(let i=0;i<count;i++){
         check(job.signal);
         if(found.has(t.key+"/"+i))continue;
         const blob=await pageBlob(t,m,i,job.signal);
         try{await save({},blob,i)}
         catch(e){
-          if(e.name!=="QuotaExceededError")throw e;
-          await locked(()=>prune(d,true));await save({},blob,i);
+          if(!outOfSpace(e)||!tmp.size)throw e;
+          try{await locked(()=>{check(job.signal);return prune(d,true)})}catch{throw e}
+          await save({},blob,i);
         }
       }
       await save({state:"done"});W.JMDoctor?.log("download","done");
     })().catch(async e=>{
       if(job.signal.aborted||token!==epoch)return;
       W.JMDoctor?.failure("download",e);
-      const complete=intact(tasks.get(t.key));
+      const complete=readableTask(tasks.get(t.key));
       const patch=complete?{state:"done",error:"修复未完成 · "+explain(e)}:
-        W.navigator?.onLine===false?{state:"queue",error:"联网后自动继续"}:{state:"error",error:explain(e)};
-      try{await save(patch)}catch{
-        if(!job.signal.aborted&&tasks.has(t.key)){Object.assign(tasks.get(t.key),patch);refresh()}
+        !outOfSpace(e)&&W.navigator?.onLine===false?{state:"queue",error:"联网后自动继续"}:{state:"error",error:explain(e)};
+      try{await save(patch)}catch(writeError){
+        if(job.signal.aborted||token!==epoch||!tasks.has(t.key))return;
+        if(outOfSpace(writeError))e=writeError;
+        tasks.set(t.key,{...tasks.get(t.key),...patch});refresh();
       }
+      if(token===epoch&&!job.signal.aborted&&outOfSpace(e))holdDownloads(null,e);
     }).finally(()=>{
       if(running===job){running=null;current=null;kick()}
     });
@@ -325,8 +432,8 @@
     }catch{return {}}
   }
   function savePos(k,p,f){
-    if(!Number.isFinite(p)||p<0)return;
-    try{localStorage.setItem("jm.pos."+k,JSON.stringify({p:Math.floor(p),f:Math.min(.999,Math.max(0,f||0))}))}catch{}
+    if(!Number.isFinite(p)||p<0)return false;
+    try{localStorage.setItem("jm.pos."+k,JSON.stringify({p:Math.floor(p),f:Math.min(.999,Math.max(0,f||0))}));return true}catch{return false}
   }
   const lastKey=()=>"jm.last.offline."+owner;
   function lastRead(){try{return localStorage.getItem(lastKey())}catch{return null}}
@@ -504,12 +611,12 @@
     let visible=[],batching=false;
     async function batch(action){
       if(batching)return;
-      const token=epoch,keys=visible.filter(action==="pause"?pausable:resumable).map(t=>t.key);
+      const token=epoch,revision=quotaRevision,keys=visible.filter(action==="pause"?pausable:resumable).map(t=>t.key);
       if(action==="pause")keys.reverse();
       batching=true;refresh();
       try{
         for(const k of keys){
-          if(token!==epoch)break;
+          if(token!==epoch||revision!==quotaRevision)break;
           await modify(k,action);
         }
       }finally{batching=false;if(list.isConnected)refresh()}
@@ -600,6 +707,26 @@
     }
     throw Error("route");
   }
+  // Derive neighbors before filtering by availability. A later download is not
+  // necessarily the next chapter. Keep manual selection available for gaps.
+  function offlineChapters(current,entries){
+    const rows=Array.from(entries).filter(x=>x.a===current.a)
+      .sort((a,b)=>a.sort-b.sort||a.c.localeCompare(b.c));
+    const index=rows.findIndex(x=>x.key===current.key);
+    function neighbor(step){
+      const candidate=index<0?null:rows[index+step];
+      if(!candidate)return {};
+      const expected=current.sort+step;
+      if(!Number.isSafeInteger(expected)||candidate.sort!==expected||
+          rows[index-step]?.sort===current.sort||rows[index+2*step]?.sort===expected){
+        const missing=Number.isSafeInteger(expected)&&(candidate.sort-expected)*step>0;
+        return {hint:missing?"第 "+expected+" 话未下载":"章节编号不连续，请从目录选话"};
+      }
+      if(candidate.state!=="done")return {hint:"第 "+expected+" 话"+(status[candidate.state]||"未就绪")};
+      return {task:candidate};
+    }
+    return {rows,before:neighbor(-1),after:neighbor(1)};
+  }
   function reader(t,m,series,prev){
     const offline=!m,count=offline?t.count:m.pages.length;
     if(!count)return note("暂无图片");
@@ -609,8 +736,10 @@
     const root=layer;
     let p=Math.min(count-1,Math.max(0,Number(pos.p)||0)),dual=configInt("jm.dual",[0,1],1),hidden=false,urls=[],readable=false;
     let span=modes(innerWidth,innerHeight,dual),seq=0,nextData=null,restore=pos.f||0;
-    const ctl=new AbortController(),signal=ctl.signal,pool=new Map(),follow=(series||[...tasks.values()].filter(x=>x.a===t.a&&x.state==="done").sort((x,y)=>x.sort-y.sort));
-    const idx=follow.findIndex(x=>x.c===t.c),next=idx<0?null:follow[idx+1],prior=idx>0?follow[idx-1]:null;
+    const ctl=new AbortController(),signal=ctl.signal,pool=new Map();
+    const idx=series?.findIndex(x=>x.c===t.c)??-1;
+    let next=idx<0?null:series[idx+1],prior=idx>0?series[idx-1]:null;
+    let beforeHint="",afterHint="";
     const swap=async()=>{
       const before=m,alt=await nextOrigin(m,signal);
       check(signal);
@@ -645,7 +774,45 @@
       const n=await add([{key:t.key,a:t.a,c:t.c,title:t.title,label:t.label,sort:t.sort}]);
       if(!signal.aborted)note(n?"已加入离线书架":"本章已在下载列表");
     }));
-    foot.append(slider,actions);layer.append(book,foot);
+    const hint=el("div",null,"jb-gap");hint.hidden=true;hint.setAttribute("role","status");
+    function boundaries(){
+      const first=p===0,last=p+span>=count;
+      lt.textContent=first&&prior?"上一话":"上一页";lt.disabled=lt.atBoundary=first&&!prior;
+      rt.textContent=last&&next?"下一话":"下一页";rt.disabled=rt.atBoundary=last&&!next;
+      const message=[first&&beforeHint,last&&afterHint].filter(Boolean).join(" · ");
+      if(hint.textContent!==message)hint.textContent=message;
+      hint.hidden=!message;
+    }
+    if(offline){
+      const select=el("select"),menu=el("label","目录 ▾","jb-toc");
+      select.setAttribute("aria-label","切换离线章节");
+      select.onchange=()=>{
+        if(signal.aborted)return;
+        const row=tasks.get(pageKey(t.a,select.value));
+        select.value=t.c;
+        if(row?.state==="done"&&row.a===t.a&&row.key!==t.key)reader(row,null,null,prev);
+      };
+      menu.append(select);actions.append(menu);
+      let previous=[];
+      redraw=()=>{
+        if(signal.aborted)return;
+        const {rows,before,after}=offlineChapters(t,tasks.values());
+        next=after.task;prior=before.task;
+        beforeHint=before.hint||"";afterHint=after.hint||"";
+        boundaries();
+        menu.hidden=rows.length<2;
+        if(rows.length===previous.length&&rows.every((x,i)=>x.key===previous[i].key&&x.state===previous[i].state))return;
+        const options=rows.map(x=>{
+          const current=x.key===t.key,done=x.state==="done";
+          const option=el("option",x.label+(current?" · 当前":done?"":" · "+status[x.state]));
+          option.value=x.c;option.disabled=!done;option.selected=current;return option;
+        });
+        select.replaceChildren(...options);
+        previous=rows;
+      };
+      redraw();
+    }
+    foot.append(hint,slider,actions);layer.append(book,foot);
     function nextChapter(){
       if(!next)return null;
       if(!nextData)nextData=fetchChapter(next,signal).catch(e=>{nextData=null;throw e});
@@ -654,7 +821,11 @@
     async function move(direction){
       const change=direction>0?p+span>=count:p===0;
       if(!change)return display(Math.max(0,p+direction*span));
-      const row=direction>0?next:prior;if(!row)return;
+      const row=direction>0?next:prior;
+      if(!row){
+        if(hidden&&(direction>0?afterHint:beforeHint))toggle();
+        return;
+      }
       const request=seq;
       const data=offline?null:direction>0?await nextChapter():await fetchChapter(row,signal);
       if(!signal.aborted&&request===seq)reader(row,data,series,prev);
@@ -673,8 +844,7 @@
       p=index;restore=offset;free();book.replaceChildren();book.scrollTop=0;
       const notice=root.querySelector(".jb-note");notice.hidden=true;
       slider.value=p+1;marker.textContent=(p+1)+(span===2&&p+1<count?"–"+(p+2):"")+" / "+count;
-      lt.textContent=p===0&&prior?"上一话":"上一页";lt.disabled=lt.atBoundary=p===0&&!prior;
-      rt.textContent=p+span>=count&&next?"下一话":"下一页";rt.disabled=rt.atBoundary=p+span>=count&&!next;
+      boundaries();
       book.classList.toggle("jb-dual",span===2&&p+1<count);
       for(const i of pool.keys())if(i<p-1||i>p+span+2)pool.delete(i);
       const cells=Array.from({length:Math.min(span,count-p)},(_,j)=>{
@@ -696,6 +866,7 @@
         }catch(e){
           if(!valid())return;
           W.JMDoctor?.failure(offline?"book":"read",e);pool.delete(i);
+          if(!offline&&corrupt(e))discardCached(cacheKey(t,m,i));
           box.replaceChildren(el("p",offline?"本地图片缺失或损坏，请返回书架修复缺页":explain(e)),btn("重试",()=>display(p,restore)));
           if(!offline)box.append(btn("切换图片线路",swap));
         }
@@ -717,7 +888,7 @@
       const x=e.clientX/innerWidth;
       if(x<.24)step(-1);else if(x>.76)step(1);else toggle();
     };
-    const key=e=>{if(e.target===slider)return;if(e.key==="ArrowLeft")step(-1);if(e.key==="ArrowRight")step(1)};
+    const key=e=>{if(e.target===slider||e.target?.tagName==="SELECT")return;if(e.key==="ArrowLeft")step(-1);if(e.key==="ArrowRight")step(1)};
     const vol=e=>step(e.detail?.direction==="up"?-1:1);
     let timer;
     book.onscroll=()=>{clearTimeout(timer);timer=setTimeout(record,180)};
@@ -749,41 +920,52 @@
     setTimeout(()=>{if(img.isConnected&&!img.naturalWidth&&img.getAttribute("src")===src)img.src=src},500*(attempt+1));
   }
   // Restore once the actual chapter has arrived, not on the empty loading render.
-  function usePosition(R,album,chapter,data,pages,vertical,list,slider,page,setPage){
-    const pointer=R.useRef(page);pointer.current=page;
+  function usePosition(R,album,chapter,data,pages,vertical,list,slider,_page,setPage){
     R.useEffect(()=>{
       if(!id(album)||!id(chapter)||!pages.length||String(data?.id)!==String(chapter))return;
       const key=pageKey(album,chapter),pos=readPos(key),index=Math.max(0,Math.min(pages.length-1,Number(pos.p)||0));
-      let active=false,frame,timer,tries=0,settle;
+      const session=epoch,match='[data-jm-chapter="'+chapter+'"]';
+      const at=n=>document.querySelector(match+'[data-jm-index="'+n+'"]');
+      const valid=n=>Number.isSafeInteger(n)&&n>=0&&n<pages.length;
+      const ready=node=>node?.dataset.jmChapter===String(chapter)&&node.dataset.jmReady==="1";
+      let active=false,frame,timer,tries=0,settle,followInput=true,lastPage=pos.p;
       const record=()=>{
-        if(!active||layer||!followInput)return;
-        if(!vertical)return savePos(key,slider.current?.swiper?.activeIndex??Math.max(0,pointer.current-1),0);
+        if(!active||layer||!followInput||session!==epoch)return;
+        if(!vertical){
+          const s=slider.current?.swiper,n=s?.activeIndex;
+          // Opening the same page horizontally must not erase its vertical offset.
+          if(!s||s.destroyed||s.initialized===false||!valid(n)||n===lastPage||!ready(at(n)))return;
+          if(savePos(key,n,0))lastPage=n;
+          return
+        }
         const bar=Math.min(76,innerHeight*.18);
-        const nodes=Array.from(document.querySelectorAll("[data-jm-index]"));
-        for(const node of nodes){
+        for(const node of document.querySelectorAll(match+"[data-jm-index]")){
+          const n=Number(node.dataset.jmIndex);
+          if(!ready(node)||!valid(n)||String(n)!==node.dataset.jmIndex)continue;
           const r=node.getBoundingClientRect();
           if(r.top<=bar&&r.bottom>bar&&r.height){
-            savePos(key,Number(node.dataset.jmIndex),Math.max(0,-r.top/r.height));break
+            savePos(key,n,Math.max(0,-r.top/r.height));break
           }
         }
       };
-      let followInput=true;
-      const later=()=>{if(!layer)followInput=true;clearTimeout(timer);timer=setTimeout(record,220)};
-      mainReader={record:()=>{if(followInput)record();followInput=false}};
+      const later=()=>{clearTimeout(timer);timer=setTimeout(record,220)};
       const interact=()=>{if(layer)return;followInput=true;active=true;clearTimeout(settle)};
+      const limit=100;
       const restore=()=>{
-        if(active)return;
-        if(++tries>100||layer){active=true;return}
+        if(active||layer||!followInput||session!==epoch||++tries>limit)return;
         if(!vertical){
           const s=slider.current?.swiper;
-          if(s){s.slideTo(index,0);setPage(index+1);active=true;return}
+          if(s&&!s.destroyed&&s.initialized!==false&&typeof s.slideTo==="function"){
+            if(s.activeIndex!==index)s.slideTo(index,0);
+            if(s.activeIndex===index){setPage(index+1);active=true;return}
+          }
         }else if(list.current){
-          const node=document.querySelector('[data-jm-index="'+index+'"]');
+          const node=at(index);
           if(!node||tries===1){
             if(tries%10===1)list.current.scrollToIndex({index,align:"start",behavior:"auto"});
           }else{
             const r=node.getBoundingClientRect();
-            if(r.height>0&&((node.querySelector("img")?.naturalWidth||tries>70))){
+            if(r.height>0&&ready(node)){
               window.scrollBy(0,r.top+r.height*(pos.f||0));setPage(index+1);
               settle=setTimeout(interact,250);return
             }
@@ -791,20 +973,33 @@
         }
         frame=requestAnimationFrame(restore);
       };
+      // Stop polling after the initial layout. A slow image may finish much later.
+      mainReader={
+        interact,
+        record:()=>{record();followInput=false;clearTimeout(settle)},
+        ready:(c,n)=>{
+          if(layer||!followInput||session!==epoch||String(c)!==String(chapter))return;
+          if(active){later();return}
+          if(tries>limit&&(!vertical||n===index)){tries=1;frame=requestAnimationFrame(restore)}
+        }
+      };
       if(index||pos.f)frame=requestAnimationFrame(restore);else active=true;
       W.addEventListener("scroll",later,{passive:true});W.addEventListener("pagehide",record);
-      W.addEventListener("touchstart",interact,{passive:true});W.addEventListener("wheel",interact,{passive:true});
+      const inputs=["touchmove","wheel"];
+      for(const type of inputs)W.addEventListener(type,interact,{passive:true});
       const app=()=>{if(document.hidden)record()};
       document.addEventListener("visibilitychange",app);
       const watchTurn=setInterval(()=>{if(!vertical)record()},600);
       return ()=>{
         record();mainReader=null;clearTimeout(timer);clearTimeout(settle);clearInterval(watchTurn);cancelAnimationFrame(frame);
         W.removeEventListener("scroll",later);W.removeEventListener("pagehide",record);
-        W.removeEventListener("touchstart",interact);W.removeEventListener("wheel",interact);document.removeEventListener("visibilitychange",app);
+        for(const type of inputs)W.removeEventListener(type,interact);
+        document.removeEventListener("visibilitychange",app);
       };
     },[album,chapter,data?.id,pages.length,vertical]);
   }
-  W.JMBooks={usePosition,bind,kick,back,picker,library,openFromStart,online,preloads,retry,
+  W.JMBooks={usePosition,pageReady:(c,n)=>mainReader?.ready(c,n),positionInput:()=>mainReader?.interact(),
+    bind,kick,back,picker,library,openFromStart,online,preloads,retry,
     checkStorage:async()=>transaction(await db(),["tasks","pages"],false,(t,p)=>{t.count();return p.count()}),
     occupied:()=>!!layer,savePos,readPos,pageKey};
 })();

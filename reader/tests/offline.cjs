@@ -1,21 +1,25 @@
 // Unit and transaction tests for the JS from the APK, using an in-memory IDB fixture.
 'use strict';
 const fs=require("fs"),assert=require("node:assert/strict"),vm=require("vm"),path=require("path");
-let src=fs.readFileSync(path.join(process.argv[2],"jm-shelf.js"),"utf8").split("// Local chapter store.")[1];
-src=src.slice(src.indexOf("(()=>{")).replace('W.JMBooks={usePosition','W.JMBooks={chapters,manifest,compatible,modes,add,modify,load,validated,bytes,remember,prune,nextOrigin,db,cached,viewTasks:()=>[...tasks.values()],viewTemp:()=>[...tmp.values()],usePosition');
-let count=0;
+let src=fs.readFileSync(path.join(process.argv[2],"jm-shelf.js"),"utf8");
+src=src.replace('W.JMBooks={usePosition','W.JMBooks={offlineChapters,chapters,manifest,compatible,modes,add,modify,load,validated,bytes,remember,prune,nextOrigin,db,cached,viewTasks:()=>[...tasks.values()],viewTemp:()=>[...tmp.values()],usePosition');
+let count=0,pageReads=0;
 function pass(s){count++;console.log("PASS 离线 / "+s)}
 const stores={tasks:new Map,pages:new Map,index:new Map,temp:new Map};
-let quota=false,delay=false,requested=[],denied=false,version="v",broken=false;
+let quota=false,taskQuota=false,delay=false,requested=[],denied=false,version="v",broken=false;
 const delayMs=n=>new Promise(r=>setTimeout(r,n));
 const wait=async fn=>{for(let i=0;i<300;i++){if(fn())return;await delayMs(4)}throw Error("timeout: "+fn)};
 const fixture={transaction(names){
  const staged=Object.fromEntries(names.map(n=>[n,new Map(stores[n])]));
  const matches=(m,r)=>[...m.keys()].filter(k=>k>=r.lo&&k<=r.hi);
  const tx={abort(){this.error=Error("abort")},objectStore(n){
-  const m=staged[n];return {get:k=>({result:structuredClone(m.get(k))}),getAll:()=>({result:structuredClone([...m.values()])}),
+  const m=staged[n];return {get:k=>{if(n==='pages')pageReads++;return {result:structuredClone(m.get(k))}},getAll:()=>({result:structuredClone([...m.values()])}),
    getAllKeys:r=>({result:matches(m,r)}),delete:k=>typeof k==="string"?m.delete(k):matches(m,k).forEach(x=>m.delete(x)),
-   add(v,k){assert(!m.has(k));this.put(v,k)},put(v,k){if(quota&&n==="pages")tx.error=new DOMException("quota","QuotaExceededError");m.set(k,structuredClone(v))}
+   add(v,k){assert(!m.has(k));this.put(v,k)},put(v,k){
+     if(n==="pages"&&(quota===true||quota==="cache"&&stores.temp.size)||n==="tasks"&&taskQuota)
+       tx.error=new DOMException("quota","QuotaExceededError");
+     m.set(k,structuredClone(v))
+   }
   }
  }};
  setImmediate(()=>{if(tx.error)tx.onabort();else {Object.assign(stores,staged);tx.oncomplete()}});return tx
@@ -30,7 +34,6 @@ function boot(){
  const listeners={};
  const ctx={addEventListener:(k,fn)=>listeners[k]=fn,emit:k=>listeners[k](),URL,Blob,Image:class {async decode(){this.naturalWidth=22;this.naturalHeight=25}removeAttribute(){}},AbortController,atob,
   indexedDB,IDBKeyRange:{bound:(lo,hi)=>({lo,hi})},setTimeout,clearTimeout,localStorage:{getItem:k=>local.get(k),setItem:(k,v)=>local.set(k,v),removeItem:k=>local.delete(k)},
-  JMNet:{validHost:h=>h.endsWith(".example.org"),timed:(ms,s,fn)=>fn(s),imageOrigin:async()=>"https://alt.example.org"},
   navigator:{onLine:true,connection:{}},fetch:async(url,opt)=>{
     requested.push(url);
     assert.equal(opt.credentials,"omit");
@@ -38,6 +41,7 @@ function boot(){
     return new Response(broken?"invalid":pic)
   }};
  ctx.window=ctx;vm.runInNewContext(src,ctx);
+ ctx.JMNet.imageOrigin=async()=>"https://alt.example.org";
  ctx.JMBooks.bind(cfg,client,()=>"comic_read",()=>{});
  return ctx;
 }
@@ -86,9 +90,10 @@ function boot(){
  requested=[];await p.add(rows);await wait(()=>requested.length>=2);
  ctx.navigator.onLine=false;ctx.emit("offline");await wait(()=>t().state==="queue");
  assert.equal(t().done,1);await p.modify(p.viewTasks()[1].key,"pause");
- ctx.navigator.onLine=true;ctx.emit("online");delay=false;
+ pageReads=0;ctx.navigator.onLine=true;ctx.emit("online");delay=false;
  await wait(()=>t().state==="done");assert.equal(p.viewTasks()[1].state,"pause");
  assert.equal(requested.filter(u=>u.includes("v0.webp")).length,1);
+ assert.equal(pageReads,0);pass("同一会话重连时只核对已有页面的键，不重读每张大图");
  pass("断网重连后补齐当前章节，其他手动暂停的任务不重启");
  for(const row of p.viewTasks())await p.modify(row.key,"remove");
  ctx.navigator.onLine=false;await p.add(rows);assert.equal(t().state,"queue");ctx.navigator.onLine=true;delay=false;p.kick();await wait(()=>p.viewTasks().every(t=>t.state==="done"));assert.equal(stores.pages.size,8);pass("离线排队、联网继续、串行批量下载");
@@ -98,5 +103,169 @@ function boot(){
  ctx.fetch=async()=>{throw Error("cors")};
  ctx.Capacitor={isNativePlatform:()=>true,nativePromise:async(plugin,op,args)=>{calls++;assert.equal(plugin,"CapacitorHttp");assert.equal(args.disableRedirects,true);return {status:200,data:btoa("GIF89a")}}};
  const got=await p.bytes(m.pages[0].url,ac.signal);assert.equal(got.size,6);await assert.rejects(p.bytes("https://cdn.example.org/settings",ac.signal));assert.equal(calls,1);pass("跨域失败时仅允许图片路径使用系统请求");
+ const chapter=(n,state="done",a="123")=>({a,c:String(8700+n),key:"8/"+a+"/"+(8700+n),sort:n,state});
+ const first=chapter(1),second=chapter(2),third=chapter(3),other=chapter(2,"done","999");
+ const links=(current,rows)=>p.offlineChapters(current,rows);
+ let nav=links(first,[third,other,first]);
+ assert.equal(nav.after.task,undefined);assert.match(nav.after.hint,/第 2 话未下载/);
+ assert.equal(links(third,[third,first]).before.task,undefined);
+ assert.equal(nav.rows.map(x=>x.sort).join(","),"1,3");pass("离线目录只列出本作，前后翻均不跨越未下载的章节");
+ for(const state of ["run","pause","error","queue"]){
+   const waiting=chapter(2,state),rows=[third,waiting,first];
+   assert(!links(first,rows).after.task);assert(!links(third,rows).before.task);
+   assert.match(links(first,rows).after.hint,/第 2 话/);
+ }
+ pass("暂停、排队、下载中或失败的章节不能被静默跳过");
+ nav=links(second,[third,first,second]);
+ assert.equal(nav.before.task,first);assert.equal(nav.after.task,third);
+ assert.equal(links(first,[first,second,third]).after.task,second);
+ assert(!links(first,[first]).after.hint);pass("补下缺章后恢复双向连读，单篇不提示缺失");
+ const duplicate={...second,c:"9000",key:"8/123/9000"};
+ assert(!links(first,[first,second,duplicate,third]).after.task);
+ assert(!links(second,[first,second,duplicate,third]).before.task);
+ assert(!links(third,[first,second,duplicate,third]).before.task);
+ pass("重复话号只允许手动选章，避免连读到错误章节");
+ // Hold one transport forever, then let its stale reply arrive *after* the
+ // replacement job has finished. No sleeps are needed to force the ordering.
+ async function stalled(kind){
+   for(const store of Object.values(stores))store.clear();
+   const tab=boot(),books=tab.JMBooks;await books.load();
+   const fetchPage=tab.fetch;let held=false,release;
+   const pending=new Promise(r=>release=r);
+   if(kind==="chapter"){
+     const slow={async fetchGet(...args){
+       if(!held){held=true;await pending}
+       return client.fetchGet(...args)
+     }};
+     books.bind(cfg,slow,()=>"comic_read",()=>{});
+   }else{
+     tab.fetch=async(...args)=>{
+       if(!held){
+         if(kind==="native")throw Error("cors");
+         held=true;await pending;
+       }
+       return fetchPage(...args);
+     };
+     tab.Capacitor={isNativePlatform:()=>true,nativePromise:async()=>{
+       held=true;await pending;return {status:200,data:btoa("GIF89a")}
+     }};
+   }
+   await books.add(rows);
+   try{
+     await wait(()=>held);
+     if(kind==="chapter"){
+       tab.navigator.onLine=false;tab.emit("offline");
+       await wait(()=>books.viewTasks()[0].state==="queue");
+       tab.navigator.onLine=true;tab.emit("online");
+     }else await books.modify(key,"pause");
+     await wait(()=>books.viewTasks().at(-1).state==="done");
+     assert.equal(books.viewTasks()[0].state,kind==="chapter"?"done":"pause");
+   }finally{release()}
+   await new Promise(r=>setImmediate(r));
+   assert.equal(stores.pages.size,kind==="chapter"?8:4);
+   assert.equal(stores.tasks.get(key).done,kind==="chapter"?4:0);
+ }
+ await stalled("chapter");pass("断网前的章节请求无响应时，重连后可立即续传");
+ await stalled("fetch");pass("网页图片请求忽略取消时，暂停仍能让下一话开始下载");
+ await stalled("native");pass("原生图片请求迟到不阻塞后续章节，也不覆盖暂停状态");
+
+ // Simulate a process kill with valid, missing and undecodable pages on disk.
+ const partial=stores.tasks.get("8/12/14");
+ partial.state="run";partial.done=3;
+ stores.pages.delete(partial.key+"/3");
+ stores.pages.set(partial.key+"/1",new Blob(["bad"]));
+ const cachedKey=[partial.key,partial.scramble,1,partial.files[1]].join("/");
+ stores.temp.set(cachedKey,new Blob(["bad"]));
+ stores.index.set(cachedKey,{key:cachedKey,bytes:3,at:Date.now()});
+ requested=[];const restarted=boot().JMBooks;await restarted.load();
+ assert.equal(stores.tasks.get(partial.key).state,"pause");
+ assert.equal(requested.length,0);
+ await restarted.modify(partial.key,"resume");
+ await wait(()=>stores.tasks.get(partial.key).state==="done");
+ assert.deepEqual(requested.map(url=>new URL(url).pathname.split("/").pop()),["v1.webp","v3.webp"]);
+ assert.equal(stores.tasks.get(partial.key).bytes,4*pic.size);
+ assert.equal(stores.tasks.get(key).state,"pause");
+ for(let i=0;i<4;i++)assert.equal(await stores.pages.get(partial.key+"/"+i).text(),await pic.text());
+ pass("强退重开后只补损坏页与缺页，不把坏缓存写回下载");
+ assert(!stores.temp.has(cachedKey)&&!stores.index.has(cachedKey));
+ pass("损坏的临时图片与索引一起清除");
+ // A full counter in a stale 'run' record is not proof the last write survived.
+ stores.tasks.get(partial.key).state="run";requested=[];
+ const complete=boot().JMBooks;await complete.load();
+ assert.equal(stores.tasks.get(partial.key).state,"done");
+ assert.equal(requested.length,0);
+ stores.tasks.get(partial.key).state="run";stores.pages.delete(partial.key+"/0");
+ const missing=boot().JMBooks;await missing.load();
+ assert.equal(stores.tasks.get(partial.key).state,"pause");
+ assert.equal(stores.tasks.get(partial.key).done,3);
+ assert.equal(stores.tasks.get(partial.key).bytes,3*pic.size);
+ assert.equal(requested.length,0);
+ await missing.modify(partial.key,"resume");await wait(()=>stores.tasks.get(partial.key).state==="done");
+ assert.equal(requested.length,1);assert(requested[0].includes("/v0.webp"));
+ pass("最后一页写入后中断时核对实际页数，完整可直接读，缺页保留进度");
+ stores.tasks.get(partial.key).state="run";
+ const transient=boot(),decodable=transient.Image;
+ transient.Image=class {async decode(){throw new DOMException("busy","NotReadableError")}removeAttribute(){}};
+ await transient.JMBooks.load();
+ assert.equal(transient.JMBooks.viewTasks().length,2);
+ assert.equal(stores.tasks.get(partial.key).state,"pause");assert.equal(stores.pages.size,4);
+ assert.match(stores.tasks.get(partial.key).error,/校验中断/);
+ transient.Image=decodable;requested=[];
+ await transient.JMBooks.modify(partial.key,"resume");
+ await wait(()=>stores.tasks.get(partial.key).state==="done");
+ assert.equal(requested.length,0);
+ pass("单话暂时无法读取不影响打开书架，恢复后校验不重复下载");
+ const native=boot();await native.JMBooks.load();
+ const timers=new Map();let fired=0;
+ native.setTimeout=(fn,ms)=>{timers.set(fn,ms);return fn};native.clearTimeout=fn=>timers.delete(fn);
+ native.fetch=async()=>{throw Error("cors")};
+ native.Capacitor={isNativePlatform:()=>true,nativePromise:()=>{fired++;return new Promise(()=>{})}};
+ const read=native.JMBooks.bytes(m.pages[0].url,ac.signal);
+ const timeout=assert.rejects(read,/timeout/);
+ await wait(()=>fired);
+ assert.equal(timers.size,1);const [[expire,ms]]=timers;assert.equal(ms,15000);expire();
+ await timeout;assert.equal(timers.size,0);
+ pass("原生桥无响应时按总时限结束本次请求并清理计时器");
+ // Abort the complete transaction, including its task counter, just as IndexedDB does.
+ for(const store of Object.values(stores))store.clear();
+ requested=[];delay=false;quota="cache";
+ const tab=boot(),books=tab.JMBooks;await books.load();
+ const series=[1,2,3,4,5].map(sort=>({sort,id:String(200+sort)}));
+ const batch=books.chapters({id:"123",name:"Fixture",series},"123");
+ const states=api=>Array.from(api.viewTasks(),row=>row.state+"/"+row.done);
+ await books.remember("expendable",pic,0);
+ await books.add(batch.slice(0,1));await wait(()=>books.viewTasks()[0].state==="done");
+ assert.equal(stores.temp.size,0);assert.equal(requested.length,4);
+ pass("腾出临时缓存后原地重试写入，不重复请求图片");
+ const finished=books.viewTasks()[0].key;
+ books.savePos(finished,2,.3);requested=[];quota=true;
+ await books.add(batch.slice(1));
+ await wait(()=>books.viewTasks().slice(1).every(t=>["pause","error"].includes(t.state)));
+ assert.deepEqual(states(books),["done/4","error/0","pause/0","pause/0","pause/0"]);
+ assert(books.viewTasks().slice(1).every(t=>/空间不足/.test(t.error)));
+ tab.emit("online");await delayMs(15);
+ assert.equal(requested.length,1);assert.equal(stores.pages.size,4);
+ pass("空间持续不足时暂停后续章节，网络恢复不重复下载");
+ const pending=books.viewTasks()[1].key;
+ quota=false;delay=true;requested=[];
+ await books.modify(pending,"resume");await wait(()=>requested.length>=2);
+ taskQuota=true;
+ await assert.rejects(books.modify(pending,"pause"),e=>e.name==="QuotaExceededError");
+ tab.emit("online");await delayMs(110);
+ assert.equal(requested.length,2);assert.equal(stores.pages.size,5);
+ assert.equal(stores.tasks.get(pending).state,"run");
+ assert.equal(states(books)[1],"pause/1");
+ pass("暂停写入失败时仍能继续操作，迟到的图片不覆盖进度");
+ const reopened=boot().JMBooks;await reopened.load();reopened.kick();
+ assert.deepEqual(states(reopened),["done/4","pause/1","pause/0","pause/0","pause/0"]);
+ assert.equal(reopened.readPos(finished).p,2);assert.equal(stores.pages.size,5);
+ assert.equal(requested.length,2);
+ pass("重启时无法写入任务状态也能读取已下载章节和书签");
+ taskQuota=false;delay=false;requested=[];
+ await reopened.modify(pending,"resume");await wait(()=>states(reopened)[1]==="done/4");
+ assert.deepEqual(requested.map(url=>url.split("/").pop().split("?")[0]),["v1.webp","v2.webp","v3.webp"]);
+ assert.deepEqual(states(reopened),["done/4","done/4","pause/0","pause/0","pause/0"]);
+ assert.equal(stores.pages.size,8);
+ pass("释放空间后只续传所选章节的三张缺页，其他任务保持暂停");
  console.log("Offline passed",count);
 })().catch(e=>{console.error(e);process.exitCode=1});

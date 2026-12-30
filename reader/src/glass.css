@@ -1,0 +1,99 @@
+/* Keep reading surfaces and artwork unfiltered. Blur only small pieces of chrome. */
+:root{
+  --jm-paper:#edf3fc;--jm-panel:#ffffff;--jm-ink:#14253b;--jm-sub:#445674;--jm-wash:#e2ebf7;
+  --jm-line:rgba(42,71,115,.14);--jm-soft:rgba(25,115,254,.12);--jm-accent:#075dcc;
+  --ice:rgba(255,255,255,.66);--veil:rgba(250,253,255,.78);--edge:rgba(255,255,255,.88);
+  --shine:rgba(255,255,255,.6);--tint:rgba(239,247,255,.48);--switch:#14894d;
+  --float:inset 0 1px 0 var(--shine),0 5px 20px rgba(30,77,143,.09),0 1px 3px rgba(22,48,80,.05);
+  --sky:radial-gradient(ellipse 86% 390px at 97% 2%,rgba(129,215,250,.46),transparent 95%),
+        radial-gradient(ellipse 85% 410px at -12% 32%,rgba(187,173,248,.35),transparent 98%),
+        linear-gradient(153deg,#e9f2ff,#f2f6fc 58%,#dbeafa);
+}
+:root.dark,.dark{
+  --jm-paper:#0d1320;--jm-panel:#171f30;--jm-ink:#f4f8ff;--jm-sub:#bac9e0;--jm-wash:#263248;
+  --jm-line:rgba(199,215,244,.18);--jm-soft:rgba(96,170,255,.19);--jm-accent:#87caff;
+  --ice:rgba(34,44,66,.72);--veil:rgba(23,32,50,.82);--edge:rgba(215,231,255,.2);
+  --shine:rgba(255,255,255,.13);--tint:rgba(51,72,100,.38);--switch:#30d17c;
+  --float:inset 0 1px 0 var(--shine),0 8px 24px rgba(0,0,0,.18);
+  --sky:radial-gradient(ellipse 89% 360px at 98% 1%,rgba(30,113,148,.38),transparent 94%),
+        radial-gradient(ellipse 84% 420px at -13% 36%,rgba(99,68,161,.34),transparent 98%),
+        linear-gradient(160deg,#0f1b30,#0d111c 65%,#101d32);
+}
+#root,.jb,.jd-panel{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased;--frost:blur(23px) saturate(165%)}
+#root,#root .jm-account[data-page],#root .jm-folders-page,#root .jm-confirm,#root .jm-connecting,
+#root .jm-love,#root header.sticky.top-safe.bg-bbk ~ .overflow-y-visible,.jb:not(.jb-reader),.jd-panel{
+  background:var(--sky) var(--jm-paper)!important;background-size:100% max(100%,92vh)!important;color:var(--jm-ink)}
+#root .jm-account[data-page] .jm-reading,#root .jm-account[data-page=home] .min-h-screen,
+#root header.sticky.top-safe.bg-bbk ~ .overflow-y-visible .bg-white:has(> .mySwiper2),
+#root .jm-love>.jm-back-tip,#root .jm-account[data-page=settings] .pb-40{background:transparent!important}
+#root header.sticky.top-safe.bg-bbk,#root .jm-account[data-page]>.sticky.top-safe,
+#root .jm-account[data-page]>.sticky.h-14,#root .fixed.bottom-0.left-0.right-0.w-full.z-30.bg-bbk,
+.jb .jb-bar,.jb .jb-pick,.jd-panel .jd-head,#root .jm-batch>div,.jm-edge,
+#root .jm-lines:not(.jm-lines-inline),#root .jm-content-prefs,.jb .jb-resume{
+  -webkit-backdrop-filter:var(--frost);backdrop-filter:var(--frost)}
+#root header.sticky.top-safe.bg-bbk,#root .jm-account[data-page]>.sticky.top-safe,
+#root .jm-account[data-page]>.sticky.h-14{
+  background:linear-gradient(115deg,rgba(32,62,101,.88),rgba(27,36,66,.81))!important;
+  box-shadow:inset 0 -1px 0 #ffffff31,0 4px 22px #0b23451c;color:white!important}
+#root header.sticky.top-safe.bg-bbk>.text-tgy.relative.bg-nbk,
+#root .jm-account[data-page]>.sticky.top-safe>.bg-nbk{background:transparent!important}
+#root header.sticky.top-safe.bg-bbk>.text-tgy.relative.bg-nbk .h-10 .text-og{color:white!important;background:#ffffff23!important}
+#root header.sticky.top-safe.bg-bbk .top-bar-icon>.jm-shelf-shortcut{color:white!important;background:#ffffff20;box-shadow:inset 0 0 0 1px #ffffff44}
+#root .fixed.bottom-0.left-0.right-0.w-full.z-30.bg-bbk{
+  width:calc(100% - 24px)!important;max-width:674px;bottom:calc(8px + env(safe-area-inset-bottom))!important;
+  margin:auto!important;padding-bottom:0!important;background:var(--veil)!important;border-radius:38px;
+  border:1px solid var(--edge);box-shadow:var(--float),0 8px 28px #0a1c3924}
+#root .fixed.bottom-0.z-30.bg-bbk>.justify-around.bg-bbk.text-gy>a{border-radius:30px;gap:0!important;padding:2px 0!important}
+#root .fixed.bottom-0.z-30.bg-bbk>.justify-around.bg-bbk.text-gy>a.text-og{background:var(--jm-soft)!important;color:var(--jm-accent)!important}
+#root .fixed.bottom-0.z-30.bg-bbk>.justify-around.bg-bbk.text-gy>a.text-og>.relative,
+#root .fixed.bottom-0.z-30.bg-bbk>.justify-around.bg-bbk.text-gy>a.text-og>.relative svg{color:var(--jm-accent)!important;background:transparent!important}
+#root .text-black>.justify-around.shadow-lg.my-2.rounded-2xl,#root .jm-choices,
+#root .jm-lines:not(.jm-lines-inline),#root .jm-shelf .jm-results>div,
+#root .jm-account[data-page=settings] ul .mt-5>li.bg-white,
+.jb .jb-task,.jb .jb-resume,.jd-inner .jd-card,#root .jm-batch>div{
+  border:1px solid var(--edge)!important;border-radius:22px!important;
+  background:linear-gradient(135deg,var(--ice),var(--tint)),var(--ice)!important;
+  box-shadow:var(--float)!important;color:var(--jm-ink)}
+#root .jm-account[data-page=settings] ul .mt-5>li.bg-white{border-radius:16px!important;margin:5px 12px!important;min-height:48px}
+#root .jm-account[data-page] .jm-choices{margin:14px auto;padding:14px 16px}
+#root .jm-choices.jm-compact{margin:10px auto!important;padding:4px 12px 12px!important;width:calc(100% - 24px)}
+#root .jm-compact .jm-tabs{margin-top:0;padding-top:0;border:0}
+#root .jm-confirm button,#root .jm-lines button.jm-lines-retry,#root .jd-entry,
+#root .jm-tabs button[aria-expanded=true],.jb:not(.jb-reader) button[aria-pressed=true],
+.jb:not(.jb-reader) .jb-primary,.jd-panel .jd-primary{
+  border-color:transparent!important;border-radius:24px!important;background:var(--jm-accent)!important;
+  color:var(--jm-panel)!important;box-shadow:inset 0 1px 0 #ffffff38,0 4px 12px #0055cc24}
+#root .jm-content-prefs{padding:12px 15px 14px;background:var(--ice);border:1px solid var(--edge);border-radius:19px;margin-bottom:8px}
+#root .jm-content-prefs h2{font-size:18px;font-weight:720;line-height:1.5;letter-spacing:.02em;margin:0 0 4px;color:var(--jm-ink)}
+#root .jm-choices button[role=switch]{width:100%;min-height:49px;font-size:15px;font-weight:540;text-align:left}
+#root .jm-content-prefs button+button{border-top:1px solid var(--jm-line)}
+#root .jm-choices button[role=switch] i{width:48px;height:28px;border-radius:22px;padding:3px;border:0;
+  background:rgba(127,137,155,.45);box-shadow:inset 0 1px 3px #0001;transition:background-color .2s}
+#root .jm-choices button[role=switch] i:after{width:22px;height:22px;background:white;border-radius:50%;margin:0;box-shadow:0 2px 5px #0003;transition:transform .2s ease}
+#root .jm-choices button[aria-checked=true] i{background:var(--switch)}
+#root .jm-choices button[aria-checked=true] i:after{transform:translateX(20px)}
+#root .jm-content-prefs p{line-height:1.55;font-size:13px;color:var(--jm-sub)}
+#root .jm-search,#root .jm-icon,#root .jm-scroller button:not([aria-pressed=true]),#root .jm-lists .jm-tabs button:not([aria-expanded=true]),
+#root .jm-lines-list button:not([aria-pressed=true]),#root .jm-tools :is(button:not(.jd-entry),a),#root .jb-entry,
+.jb:not(.jb-reader) button:not([aria-pressed=true],.jb-primary,:disabled),.jb :is(input[type=search],select:not(.jb-toc select)),
+.jd-panel button:not(.jd-primary),.jd-panel textarea{
+  border:1px solid var(--edge);border-radius:16px;background:var(--ice);color:var(--jm-ink);box-shadow:0 2px 6px #173e7410,inset 0 1px 0 var(--shine)}
+#root .jm-hero{background:radial-gradient(ellipse at 95% 110%,#66adce99,transparent 55%),linear-gradient(130deg,#29476e,#41458a 65%,#185581);
+  box-shadow:inset 0 1px 1px #ffffff8a,0 6px 18px #29367723;border-radius:22px}
+#root .jm-bookplate{opacity:.95}
+#root .jm-modes button[aria-pressed=true],#root .jm-summary button,#root .jm-tools a{color:var(--jm-accent)}
+.jb:not(.jb-reader) .jb-bar,.jb .jb-pick,.jd-panel .jd-head{background:var(--veil);margin-inline:-12px;padding-inline:12px;box-shadow:0 1px 0 var(--jm-line)}
+.jb.jb-reader .jb-bar,.jb.jb-reader .jb-foot{background:rgba(24,30,45,.85);color:white;box-shadow:0 0 0 1px #ffffff24}
+.jb.jb-reader .jb-foot{-webkit-backdrop-filter:var(--frost);backdrop-filter:var(--frost)}
+.jb.jb-reader button:not([aria-pressed=true]),.jb.jb-reader .jb-toc{border-radius:20px;background:#ffffff18;border:1px solid #ffffff32;color:white}
+.jb-task progress::-webkit-progress-value{background:var(--jm-accent)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  :root,.dark{--ice:var(--jm-panel);--veil:var(--jm-panel);--tint:var(--jm-panel)}
+}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){
+  :root,.dark{--ice:var(--jm-panel);--veil:var(--jm-panel);--tint:var(--jm-panel);--sky:none}
+  #root,.jb,.jd-panel{--frost:none}
+  #root header.sticky.top-safe.bg-bbk,#root .jm-account[data-page]>.sticky.top-safe,.jb.jb-reader .jb-bar,.jb.jb-reader .jb-foot{background:#182338!important}
+}
+@media(prefers-reduced-motion:reduce){#root .jm-choices button[role=switch] i,#root .jm-choices button[role=switch] i:after{transition:none}}

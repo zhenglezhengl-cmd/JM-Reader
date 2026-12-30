@@ -40,7 +40,88 @@ function fixture(shared=new Map()){
  return {plus,R,storage,requests,config,api,ctx,login,emit,cleanup,posts:()=>requests.filter(x=>x.method==='POST'),
   async start(){login();assert.equal(plus.configure('7',true),true);await tick()}};
 }
+// Use the same position hook as the packaged reader. Drive delayed rendering without a real network.
+function ordinary(vertical=false,swiper={activeIndex:0,slideTo(n){this.activeIndex=n}}){
+ const {ctx,R,cleanup,emit}=fixture(),books=ctx.JMBooks,frames=new Set(),timers=new Set();
+ const bind=uid=>books.bind({logined:true,memberInfo:{uid}});
+ bind(8);
+ const key=books.pageKey(12,13),slider={current:{swiper}};
+ books.savePos(key,2,.45);
+ let watch,top=-120,writes=0,blocked=false;
+ const save=ctx.localStorage.setItem;
+ ctx.localStorage.setItem=(k,v)=>{if(blocked)throw Error('quota');writes++;save(k,v)};
+ const page={dataset:{jmIndex:'2',jmChapter:'13',jmReady:'0'},
+   querySelector:()=>({naturalWidth:page.dataset.jmReady==='1'?480:0}),
+   getBoundingClientRect:()=>({top,height:600,bottom:top+600})};
+ ctx.document.querySelectorAll=()=>[page];
+ ctx.document.querySelector=s=>s.includes('data-jm-index="'+page.dataset.jmIndex+'"')&&
+   (!s.includes('data-jm-chapter')||s.includes('data-jm-chapter="'+page.dataset.jmChapter+'"'))?page:null;
+ Object.assign(ctx,{innerHeight:800,scrollBy:(x,y)=>{top-=y},
+   requestAnimationFrame:fn=>{frames.add(fn);return fn},cancelAnimationFrame:fn=>frames.delete(fn),
+   setInterval:fn=>{watch=fn;return 1},clearInterval:()=>{watch=null},
+   setTimeout:fn=>{timers.add(fn);return fn},clearTimeout:fn=>timers.delete(fn)});
+ books.usePosition(R,12,13,{id:13},[1,2,3,4],vertical,{current:{scrollToIndex(){}}},slider,1,()=>{});
+ return {books,page,slider,bind,cleanup,emit,block:v=>{blocked=v},watch:()=>watch?.(),
+   flush(){
+     for(let n=0;n<110&&frames.size;n++)for(const fn of [...frames]){frames.delete(fn);fn()}
+     for(const fn of [...timers]){timers.delete(fn);fn()}
+   },get top(){return top},get writes(){return writes},pos:()=>JSON.parse(JSON.stringify(books.readPos(key)))};
+}
 (async()=>{
+ await test('普通阅读器未挂载或尚未翻到目标页时退出，保留原进度',()=>{
+   for(const swiper of [null,{activeIndex:0,slideTo(){}}]){
+     const h=ordinary(false,swiper);
+     Object.assign(h.page.dataset,{jmIndex:'0',jmReady:'1'});
+     h.flush();h.watch();h.emit('pagehide');h.cleanup();
+     assert.deepEqual(h.pos(),{p:2,f:.45});assert.equal(h.writes,0);
+   }
+ });
+ await test('横向续读保留同页的纵向位置，坏图不写入，成功换页后可重试保存',()=>{
+   const h=ordinary();h.page.dataset.jmReady='1';h.flush();h.watch();
+   assert.equal(h.slider.current.swiper.activeIndex,2);
+   assert.deepEqual(h.pos(),{p:2,f:.45});
+   h.slider.current.swiper.activeIndex=3;
+   Object.assign(h.page.dataset,{jmIndex:'3',jmReady:'0'});
+   h.watch();h.emit('pagehide');assert.deepEqual(h.pos(),{p:2,f:.45});
+   h.page.dataset.jmReady='1';h.block(true);h.watch();assert.equal(h.writes,0);
+   h.block(false);h.watch();h.watch();h.cleanup();
+   assert.deepEqual(h.pos(),{p:3,f:0});assert.equal(h.writes,1);
+ });
+ await test('纵向续读等待慢图，超时后图片显示成功仍能恢复页内位置',()=>{
+   const h=ordinary(true);h.flush();h.emit('pagehide');
+   assert.deepEqual(h.pos(),{p:2,f:.45});assert.equal(h.top,-120);
+   h.page.dataset.jmReady='1';h.books.pageReady(13,2);h.flush();assert.equal(h.top,-270);
+   h.cleanup();assert.deepEqual(h.pos(),{p:2,f:.45});
+ });
+ await test('慢图返回前用滑块或音量键跳页，不会被拉回原处',()=>{
+   const h=ordinary(true);h.flush();h.books.positionInput();
+   h.page.dataset.jmReady='1';h.books.pageReady(13,2);h.flush();
+   assert.equal(h.top,-120);
+   h.page.dataset.jmIndex='3';h.emit('scroll');h.flush();h.cleanup();
+   assert.deepEqual(h.pos(),{p:3,f:.2});
+ });
+ await test('纵向翻页时跳过占位图、其他章节和异常页码，显示有效页后继续保存',()=>{
+   const h=ordinary(true);h.emit('touchmove');h.emit('wheel');
+   for(const [jmChapter,jmIndex,jmReady] of [['13','1','0'],['14','0','1'],['13','4','1'],['13','','1']]){
+     Object.assign(h.page.dataset,{jmChapter,jmIndex,jmReady});
+     h.emit('scroll');h.flush();h.emit('pagehide');assert.deepEqual(h.pos(),{p:2,f:.45});
+   }
+   h.page.dataset.jmIndex='1';h.books.pageReady(13,1);h.flush();
+   assert.deepEqual(h.pos(),{p:1,f:.2});h.cleanup();
+ });
+ await test('切换账号或销毁翻页控件后，旧阅读页不再写入',()=>{
+   for(const change of [h=>h.bind(9),h=>{h.slider.current.swiper.destroyed=true},h=>{h.slider.current=null}]){
+     const h=ordinary();h.flush();h.slider.current.swiper.activeIndex=3;
+     Object.assign(h.page.dataset,{jmIndex:'3',jmReady:'1'});
+     change(h);h.watch();h.emit('pagehide');h.cleanup();
+     assert.deepEqual(h.pos(),{p:2,f:.45});assert.equal(h.writes,0);
+   }
+ });
+ await test('普通阅读器在图片绘制完成后标记当前章节和页码',()=>{
+   const s=read('static/js/2914.f2beecca.chunk.js');
+   for(const pattern of ['"data-jm-chapter":s','"data-jm-ready":p','window.JMBooks.pageReady(s,e.index)',
+     'onRenderStateChange:Ue},t.image)','window.JMBooks.positionInput()'])assert.ok(s.includes(pattern),pattern);
+ });
  await test('原包定义的爱心最多排序与纯爱标签查询一致',async()=>{
    assert.match(read('static/js/'+fs.readdirSync(path.join(process.argv[2],'static/js')).find(x=>x.startsWith('5255.'))),/cat_sort.mostHearts"\),key:"tf"/);
    const h=fixture(),v=await h.plus.search(h.api,1);
@@ -101,7 +182,10 @@ function fixture(shared=new Map()){
  await test('屏蔽不删除收藏，批量操作只选择可见作品',async()=>{
    const h=instance('comic');h.net.list=[{id:4,name:'AI作画'},{id:5,name:'清晨'}];await h.wait();
    assert.equal(h.cards().list.length,1);h.click('批量管理');h.click('全选结果');assert.equal(h.cards().editFolder.aid,'5');
-   h.click('取消');const node=h.ctx.JMPlus.Settings({R:fixture().R,compact:true});node.children[0].children[1].props.onClick();
+   h.click('取消');const settings=h.ctx.JMPlus.Settings,R=fixture().R;
+   for(const props of [{compact:true},{},{compact:true,filters:true}])
+     assert.equal(settings({R,...props}).children[0],false);
+   const node=settings({R,filters:true});node.children[0].children[2].props.onClick();
    assert.equal(h.cards().list.length,2);assert.equal(h.calls.length,1);
  });
  await test('未登录或未授权不签到',async()=>{
@@ -174,6 +258,63 @@ function fixture(shared=new Map()){
    const q=fixture(h.storage).plus;assert.ok(q.contains('follow','a春'));q.edit('follow','a春',true);
    assert.ok(!fixture(h.storage).plus.contains('follow','a春'));
    assert.ok(q.hidden({author:'A春'}));assert.equal(h.requests.length,0);
+ });
+ await test('两个页面先后增删名单，旧页面不会抹去新关注或恢复已经移除的规则',()=>{
+   const a=fixture(),p=a.plus;
+   p.edit('author','甲');p.edit('follow','乙');
+   const q=fixture(a.storage).plus;
+   assert.equal(p.edit('author','甲',true),'');assert.equal(p.edit('follow','丙'),'');
+   assert.equal(q.edit('follow','丁'),'');assert.equal(q.edit('title','清晨'),'');
+   const saved=fixture(a.storage).plus;
+   for(const name of ['乙','丙','丁'])assert.ok(saved.contains('follow',name),name);
+   assert.ok(!saved.hidden({author:'甲'}));assert.ok(saved.hidden({name:'清晨'}));
+   assert.equal(p.edit('follow','丁'),'已在名单中');
+   assert.ok(p.hidden({name:'清晨'}));
+ });
+ await test('读取名单失败时拒绝写入，恢复读取后重试保留原有关注和屏蔽',()=>{
+   const key='jm.lists.v1',raw=JSON.stringify({follow:['甲'],tag:['旅行']});
+   const store=new Map([[key,raw]]),get=store.get.bind(store);
+   store.get=k=>{if(k===key)throw Error('unavailable');return get(k)};
+   const h=fixture(store),p=h.plus;
+   assert.match(p.edit('follow','乙'),/保存失败/);assert.equal(get(key),raw);
+   store.get=get;h.emit('pageshow');assert.ok(p.contains('follow','甲'));assert.ok(p.hidden({tag:'旅行'}));
+   assert.equal(p.edit('follow','乙'),'');
+   assert.deepEqual(JSON.parse(get(key)).follow,['甲','乙']);assert.equal(h.requests.length,0);
+ });
+ await test('名单损坏时保留原文与上次有效的屏蔽，重读后允许继续编辑',()=>{
+   const h=fixture(),p=h.plus,key='jm.lists.v1';
+   p.edit('id','88');
+   const original=h.storage.get(key);
+   for(const value of ['{"follow":', 'null', '[]', '"bad"', 'false']){
+     h.storage.set(key,value);
+     assert.match(p.edit('id','88',true),/保存失败/);assert.equal(h.storage.get(key),value);
+     assert.ok(p.hidden({id:88}));
+   }
+   h.storage.set(key,original);assert.equal(p.edit('id','88',true),'');assert.ok(!p.hidden({id:88}));
+ });
+ await test('保护异常和超长的分类，不丢弃其他字段，正常分类仍可增删',()=>{
+   const key='jm.lists.v1',data={tag:[null,'旅行'],author:'坏数据',title:Array.from({length:501},(_,i)=>'词'+i),extra:['保留']};
+   const h=fixture(new Map([[key,JSON.stringify(data)]])),p=h.plus;
+   assert.ok(p.hidden({tags:['旅行']}));
+   for(const k of ['tag','author','title'])assert.match(p.edit(k,k==='title'?'词1':'甲',true),/保存失败/);
+   assert.equal(p.edit('follow','乙'),'');
+   assert.deepEqual(JSON.parse(h.storage.get(key)),{...data,follow:['乙']});
+ });
+ await test('恰好 500 条关注仍能移除，旧页面不能突破上限或丢掉最后一项',()=>{
+   const h=fixture(),key='jm.lists.v1',follow=Array.from({length:500},(_,i)=>'作者'+i);
+   const full=JSON.stringify({follow});h.storage.set(key,full);
+   assert.match(h.plus.edit('follow','新人'),/已满/);assert.equal(h.storage.get(key),full);
+   assert.equal(h.plus.edit('follow','作者2',true),'');assert.equal(h.plus.edit('follow','新人'),'');
+   assert.deepEqual(JSON.parse(h.storage.get(key)).follow,[...follow.filter(x=>x!=='作者2'),'新人']);
+ });
+ await test('回到前台后跟随最新的屏蔽，清空后不复活旧名单，写入失败不修改界面',()=>{
+   const h=fixture(),p=h.plus,key='jm.lists.v1';
+   p.edit('follow','甲');
+   h.storage.set(key,JSON.stringify({author:['乙']}));h.emit('visibilitychange');
+   assert.ok(!p.contains('follow','甲'));assert.ok(p.hidden({author:'乙'}));
+   h.storage.delete(key);h.emit('storage');assert.ok(!p.hidden({author:'乙'}));
+   h.ctx.localStorage.setItem=()=>{throw Error('quota')};
+   assert.match(p.edit('author','丙'),/保存失败/);assert.ok(!p.hidden({author:'丙'}));assert.ok(!h.storage.has(key));
  });
  await test('作者分隔、多作者和对象标签精确匹配，关键词支持符号，不把规则当正则',()=>{
    const h=fixture(),p=h.plus;

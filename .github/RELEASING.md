@@ -1,10 +1,18 @@
 # JMComic 发布约定
 
+## JMComic 整数版本
+
+从版本 1 起使用固定包名 `app.local.jmreader.glass` 和同一发布证书。签名前先运行[验证步骤](../reader/README.md)。只在可信本机使用发布密钥，仓库及工作流只接收签名后的 APK 和公开证书指纹。版本名、版本码和标签中的整数保持一致并逐次增加。附件名为 `JMComic-版本号.apk`。
+
+新系列的备用清单使用 `update/jmcomic.json`。发布前比对 APK 大小、下载地址、签名及内容，发布后回读正式版和 Latest，核对清单。保留原 `update/stable.json` 供 2.2.x 旧应用读取，不要把两个系列的清单混用。
+
+## 旧版 2.x 的发布流程
+
 本仓库今后发布新版本时，默认直接发布为正式版，并将新版本设为 GitHub 的 Latest。只有维护者明确要求时才发布预发行版。普通代码提交不触发版本发布。
 
 1. 使用新版本标签和对应的版本目录，更新首页、版本说明和下载链接。写明本次变化、安装与升级方式、签名兼容性、数据迁移以及验证范围。
 2. 发布前核对 APK、备用 ZIP、维护补丁、校验文件与上游许可证。可用未公开的草稿核对附件，首次对外发布时即设为正式版。
 3. 发布流程使用 `draft=false`、`prerelease=false` 和 `make_latest=true`。保留历史版本，避免移动已有标签或替换已发布的安装包。
 4. 读取版本和 Latest 两个接口，确认它们对应同一条正式发布记录。核对公开附件与校验值后再分享下载地址。
-5. 从 2.1.18 开始，确认 Latest 后，用该条发布记录同步 `main` 分支的 `update/stable.json`，供应用在 API 受限时读取。仅保留 `draft`、`prerelease`、`tag_name` 和正式 APK 的 `assets` 数组。附件字段为 `name`、`state`、`size`、`browser_download_url`。校验版本、上传状态、大小及本仓库的下载链接，回读清单并与 Latest 比对。可参考 [2.1.18 发布流程](workflows/publish-jmcomic-2.1.18.yml)。
+5. 从 2.1.18 开始，确认 Latest 后，用该条发布记录同步 `main` 分支的 `update/stable.json`，供应用在 API 受限时读取。仅保留 `draft`、`prerelease`、`tag_name` 和正式 APK 的 `assets` 数组。附件字段为 `name`、`state`、`size`、`browser_download_url`。校验版本、上传状态、大小及本仓库的下载链接，回读清单并与 Latest 比对。可参考 [2.2.2 发布流程](workflows/publish-jmcomic-2.2.2.yml)。
 6. 模拟主接口返回 403 和超时，验证应用能识别备用清单中的正式版。若清单写入失败，先核对最新正式版与主分支状态，再单独补写清单，避免重复发布。

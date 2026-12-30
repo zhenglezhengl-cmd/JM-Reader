@@ -1,4 +1,4 @@
-// JMComic 2.2.2. Only choose from the application's own HTTPS directory.
+// JMComic. Only choose from the application's own HTTPS directory.
 // No fetch interception, new provider, proxy or persistent request/response logs.
 (()=>{
   "use strict";
@@ -438,7 +438,7 @@
     begin(()=>choose(false,true,true));
   }
   // Only allow-listed, read-only operations can be replayed once. Never rerun UI callbacks.
-  async function get(url,init,decode){
+  async function get(url,init,decode,parent){
     const parsed=new URL(url);
     const source=parsed.hostname;
     const eligible=!!env&&parsed.origin===urlFor(source).slice(0,-1)&&!parsed.username&&!parsed.password
@@ -453,8 +453,9 @@
       const limit=canRetry?(attempt?Math.min(6600,13000-(beginAt-started)):Math.min(6800,Math.max(4200,(metric(host).ms||450)*4+1800))):15000;
       if(limit<=0)throw Error("timeout");
       try{
-        const result=await timed(limit,null,async signal=>{
+        const result=await timed(limit,parent,async signal=>{
           const res=await fetch(target.href,{...init,signal,...(eligible?{redirect:"error"}:{})});
+          if(signal.aborted){drop(res);throw Error("cancelled")}
           unauthorized=res.status===401;
           const ttfb=clock()-beginAt;
           if(!res.ok&&res.status!==401){
@@ -466,6 +467,7 @@
           let value;
           try{await decode(res,x=>{value=x},target.href)}
           catch(e){if(res.status===401)e.permanent=true;throw e}
+          if(signal.aborted)throw Error("cancelled");
           if(res.status!==401&&(!value||typeof value.code!=="number"))throw Error("无效响应");
           if(res.status===200&&eligible&&value.code===200){
             if(value.data===""||parsed.pathname==="/"+env.paths.API_APP_SETTING&&!checkSettings(value))throw Error("无效的接口数据");
@@ -473,6 +475,7 @@
           if(res.status===401||value?.code!==200)window.JMPlus?.report?.("api",Error("HTTP "+(res.status===401?401:Number(value?.code))));
           return {value,status:res.status,ttfb};
         });
+        if(parent?.aborted)throw Error("cancelled");
         if(eligible&&result.status===200&&result.value.code===200&&epoch===stamp){
           window.JMDoctor?.log("api",result.ttfb>3000?"slow":"ok",result.ttfb);
           success(host,result.ttfb);
@@ -484,12 +487,14 @@
         }
         return result.value;
       }catch(err){
+        // Cancelling a download says nothing about the quality of its route.
+        if(parent?.aborted)throw err;
         window.JMPlus?.report?.("api",err);
         if(unauthorized||offline||startedLink!==link||err.permanent||!eligible)throw err;
         if(epoch===stamp){failed(host);if(active===host)phase="当前线路响应异常";notify()}
         if(attempt||!canRetry||clock()-started>11000)throw err;
         const dest=await alternate(host,stamp);
-        if(offline||startedLink!==link||!dest||!rowOf(dest)||dest===host)throw err;
+        if(parent?.aborted||offline||startedLink!==link||!dest||!rowOf(dest)||dest===host)throw err;
         // A login or logout during a stalled request invalidates the old credentials.
         const auth=window.JMShelf.cache("jwttoken")||"";
         const account=window.JMShelf.cache("memberInfo");

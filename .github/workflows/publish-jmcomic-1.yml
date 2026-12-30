@@ -1,0 +1,86 @@
+name: Publish JMComic 1
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-jmcomic-1.yml']
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.repository == 'zhenglezhengl-cmd/JM-Reader' && github.run_attempt == 1 && github.event.before == '25b60483eaf1a760ce77d47484153e046413bd2f'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            reader
+            v1
+            update
+      - name: Verify signed APK and package public files
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD:reader)" = 'a83c8af6090ef96196a84cc944d120d2801f2813'
+          echo 'a70637eae283854dd98236ba879d174a6c95891ff1f8fc7f1e8fd2430bde991f  v1/JMComic-1.apk' | sha256sum -c -
+          echo '53e5d19ca30e19ba2638904ab627927812e4b33ae2f4ec4a4ecccb14d1603874  UPSTREAM-LICENSE.txt' | sha256sum -c -
+          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          export PATH="$tools:$PATH"
+          python3 reader/tests/verify.py v1/JMComic-1.apk --version 1 --code 1
+          python3 reader/tests/upgrade.py v1/JMComic-1.apk
+          aapt dump badging v1/JMComic-1.apk > "$RUNNER_TEMP/identity"
+          grep -Fx "application-label:'JMComic'" "$RUNNER_TEMP/identity"
+          git archive -o v1/JMComic-1-patch.zip --format=zip HEAD reader
+          cp UPSTREAM-LICENSE.txt v1/
+          cd v1
+          zip -q JMComic-1.zip JMComic-1.apk
+          unzip -p JMComic-1.zip JMComic-1.apk | cmp - JMComic-1.apk
+          unzip -tq JMComic-1-patch.zip
+          sha256sum -c SHA256SUMS.txt
+          sha256sum JMComic-1.apk JMComic-1.zip JMComic-1-patch.zip > SHA256SUMS.txt
+      - name: Verify the draft assets before making v1 the latest release
+        working-directory: v1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, subprocess
+          from pathlib import Path
+          repo, sha = os.environ['GITHUB_REPOSITORY'], os.environ['GITHUB_SHA']
+          assert repo == 'zhenglezhengl-cmd/JM-Reader'
+          def gh(*args):
+              return subprocess.check_output(['gh', *args])
+          def api(path, *args):
+              return json.loads(gh('api','repos/'+repo+'/'+path,*args))
+          assert api('git/ref/heads/main')['object']['sha'] == sha
+          assert api('releases/latest')['id'] == 500766637
+          assert not api('git/matching-refs/tags/v1')
+          assert not any(r['tag_name']=='v1' for r in api('releases?per_page=100'))
+          names = ['JMComic-1.apk','JMComic-1.zip','JMComic-1-patch.zip','SHA256SUMS.txt','UPSTREAM-LICENSE.txt']
+          notes = Path('README.md').read_text().strip()
+          data = json.loads(Path('../update/jmcomic.json').read_text())
+          assert data['tag_name']=='v1' and data['draft'] is False and data['prerelease'] is False
+          def check(r):
+              assert r['tag_name']=='v1' and r['prerelease'] is False
+              assert sorted(a['name'] for a in r['assets']) == sorted(names)
+              for a in r['assets']:
+                  b = Path(a['name']).read_bytes()
+                  assert a['size']==len(b) and a['state']=='uploaded'
+                  assert a['digest']=='sha256:'+hashlib.sha256(b).hexdigest()
+                  if a['name']==names[0] and not r['draft']:
+                      assert data['assets']==[{k:a[k] for k in ('name','browser_download_url','size','state')}]
+          draft = api('releases','-X','POST','-f','tag_name=v1','-f','target_commitish='+sha,'-f','name=JMComic 1 · 玻璃界面与内容筛选','-f','body='+notes,'-F','draft=true','-F','prerelease=false','-f','make_latest=false')
+          assert draft['draft'] and draft['tag_name']=='v1'
+          rid='releases/'+str(draft['id'])
+          gh('release','upload','v1',*names,'--repo',repo)
+          check(api(rid))
+          public=api(rid,'-X','PATCH','-F','draft=false','-F','prerelease=false','-f','make_latest=true')
+          check(public)
+          assert not public['draft']
+          assert api('git/ref/tags/v1')['object']['sha']==sha
+          assert api('releases/latest')['id']==public['id']
+          print(public['html_url'])
+          PY

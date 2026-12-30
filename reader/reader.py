@@ -24,6 +24,11 @@ def reader(k,s):
         s=one(s,'(u),e())return;if(!r&&!h)','(u),e())return;if(!u.naturalWidth){u.onload=()=>{if(!e())y(e).catch(()=>{})};return}if(!r&&!h)')
         s=one(s,'return(0,D.jsx)(te,{page:t.page,image:t.image','return(0,D.jsx)(te,{index:e,page:t.page,image:t.image')
         s=one(s,'children:(0,D.jsx)(te,{page:e.page,image:e.image','children:(0,D.jsx)(te,{index:t,page:e.page,image:e.image')
-        s=one(s,'className:"w-full relative mt-[-2px]",style:{paddingTop:b','"data-jm-index":e.index,className:"w-full relative mt-[-2px]",style:{paddingTop:b')
+        # A new image in the same vertical slot must not inherit the old canvas or ready flag.
+        s=one(s,'onRenderStateChange:Ue},t.page)','onRenderStateChange:Ue},t.image)')
+        # The virtual item exists before the image (or reconstructed canvas) can be read.
+        s=one(s,'const b="".concat(1/(null!==h','(0,u.useEffect)((()=>{if(p&&o)window.JMBooks.pageReady(s,e.index)}),[p,o,s,e.index]);const b="".concat(1/(null!==h')
+        s=one(s,'className:"w-full relative mt-[-2px]",style:{paddingTop:b','"data-jm-index":e.index,"data-jm-chapter":s,"data-jm-ready":p&&o?"1":"0",className:"w-full relative mt-[-2px]",style:{paddingTop:b')
         s=one(s,'const et=(0,u.useCallback)', 'window.JMBooks.usePosition(u,re,ae,$,ne,E,Ce,Ne,ke,Ae),0;const et=(0,u.useCallback)')
+        s=one(s,'if(0===ne.length)return;if(e<=1)','if(0===ne.length)return;window.JMBooks.positionInput();if(e<=1)')
     return s
