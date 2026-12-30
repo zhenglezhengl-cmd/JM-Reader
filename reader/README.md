@@ -1,6 +1,6 @@
 # JMComic 2.2.2 正式版
 
-从仓库的 [2.2.1 维护补丁](../v2.2.1) 提取构建脚本、源码及测试。沿用 [上游许可](UPSTREAM-LICENSE.txt) 和[原作者署名](../README.md#原作者与来源)。仅限成年人使用。
+从仓库的 2.2.1 维护补丁 提取构建脚本、源码及测试。沿用 [上游许可](UPSTREAM-LICENSE.txt) 和[原作者署名](../README.md#原作者与来源)。仅限成年人使用。
 
 ## 阅读与下载
 
@@ -19,10 +19,11 @@
 
 ## 构建与验证
 
-在本目录运行，使用 Python 3.12 和 Node.js 22 或更高版本。构建脚本会核对仓库内基准 APK 的 SHA-256。
+在本目录运行，使用 Python 3.12 和 Node.js 22 或更高版本。构建仍需最初的基准 APK。请在包含完整提交历史的 Git 仓库中，从固定提交提取到临时目录。构建脚本会核对基准 APK 的 SHA-256。
 
 ```sh
-base=../v2.1.15/JM-Reader-2.1.15.apk
+base="$(mktemp -d)/JM-Reader-2.1.15.apk"
+git show 6eb723472df480a6c4d5796933cb2120e543f7f3:v2.1.15/JM-Reader-2.1.15.apk > "$base"
 python3 build.py "$base" preview.apk --preview
 python3 tests/check.py "$base" preview.apk
 ```

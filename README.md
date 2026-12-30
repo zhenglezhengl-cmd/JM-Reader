@@ -26,7 +26,7 @@
 
 按书名、章节、编号或下载状态筛选后，批量暂停和继续只影响筛选结果。下载页的「全选」会跳过已有任务。从详情返回收藏时，会保留当前页面的搜索、筛选和标题排序。
 
-[查看新版书架和选章界面](./reader/README.md) · [2.2.1 旧版](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.2.1)
+[查看新版书架和选章界面](./reader/README.md)
 
 ## 2.2.1 · 手机诊断中心
 
@@ -81,28 +81,26 @@
 <details>
 <summary>历史版本与旧版截图</summary>
 
-[JMComic 2.2.0](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.2.0) · 右侧手势返回与稳定性优化。
+JMComic 2.2.0 · 右侧手势返回与稳定性优化。
 
-[JMComic 2.1.19](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.1.19) · 漫画下载与离线阅读。
+JMComic 2.1.19 · 漫画下载与离线阅读。
 
-[JMComic 2.1.18](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.1.18) · 更新检查、图片测速与直连优选。
+JMComic 2.1.18 · 更新检查、图片测速与直连优选。
 
-[JMComic 2.1.17](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.1.17) · 关注作者与自定义黑名单。
+JMComic 2.1.17 · 关注作者与自定义黑名单。
 
-[JMComic 2.1.16](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.1.16) · 启用固定签名、更新检查、网络诊断与图片优选，修复纯爱榜。
+JMComic 2.1.16 · 启用固定签名、更新检查、网络诊断与图片优选，修复纯爱榜。
 
-[JMComic 2.1.15 Fix5](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.1.15-fix5) · 已知纯爱栏目加载异常，请使用 2.1.16。
+JMComic 2.1.15 Fix5 · 已知纯爱栏目加载异常，请使用 2.1.16。
 
-[JMComic 2.1.15 Fix4](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.1.15-fix4) · 已知首页加载问题，请使用 Fix5。
+JMComic 2.1.15 Fix4 · 已知首页加载问题，请使用 Fix5。
 
-[JMComic 2.1.15 Fix3 · 黑白主题、自动选线和收藏修复](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.1.15-fix3)
+JMComic 2.1.15 Fix3 · 黑白主题、自动选线和收藏修复
 
 <details>
-<summary>JM 阅藏 2.1.15 · 旧版下载、界面预览和使用说明</summary>
+<summary>JM 阅藏 2.1.15 · 界面预览和使用说明</summary>
 
 以下截图展示旧版界面。Fix3 已改用黑白主题。
-
-**[下载 JM 阅藏 2.1.15 APK · 5.36 MiB](https://github.com/zhenglezhengl-cmd/JM-Reader/raw/refs/heads/main/v2.1.15/JM-Reader-2.1.15.apk)**　·　[SHA-256 校验值](./v2.1.15/SHA256SUMS.txt)　·　[上游项目](https://github.com/Tom6814/JMComic3-APK-NO-Ads)
 
 ## 收藏夹预览
 
@@ -122,7 +120,7 @@
 
 ## 安装与使用
 
-- 点击上方的旧版下载链接，安装 `JM-Reader-2.1.15.apk`。独立包名为 `app.local.jmreader.shelf`，可与原包共存，无需卸载旧版。新版需重新登录，本地记录和设置不会自动迁移。
+- 旧版本已停止提供下载。旧版独立包名为 `app.local.jmreader.shelf`，可与原包共存，无需卸载旧版。新版需重新登录，本地记录和设置不会自动迁移。
 - 搜索、阅读状态筛选、标题排序和置顶作用于当前页或已加载的作品。阅读状态根据本机记录判断，置顶信息不跨设备同步。
 - 已通过 APK 签名、文件对齐和资源一致性检查。使用模拟书目离线测试了收藏管理与不同屏幕尺寸的布局。尚未在安卓真机上验证启动、登录和在线同步。
 

@@ -19,6 +19,6 @@ APK SHA-256 为 `109c43e75075b327b030038ba6da9c7cedfe19ec51641db04e3f8a97357fad2
 
 新签名证书 SHA-256 为 `878b0d9c677bb52e0d4224007beb863e627993cee24b81101399fa67fe42864e`。
 
-[维护补丁与测试](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.2.2/JMComic-2.2.2-patch.zip) · [旧版 2.2.1](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2.2.1) · [反馈问题](https://github.com/zhenglezhengl-cmd/JM-Reader/issues)
+[维护补丁与测试](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2.2.2/JMComic-2.2.2-patch.zip) · [反馈问题](https://github.com/zhenglezhengl-cmd/JM-Reader/issues)
 
 原应用为 JMComic3。基于 [Tom6814 及贡献者维护的 JMComic3-APK-NO-Ads v2.1.15](https://github.com/Tom6814/JMComic3-APK-NO-Ads/releases/tag/v2.1.15) 的 NoGamesMovies 版本。上游 MIT 许可证署名 Copyright (c) 2026 Silver whale，原文见附件 UPSTREAM-LICENSE.txt。
