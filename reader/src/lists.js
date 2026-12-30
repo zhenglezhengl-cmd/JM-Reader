@@ -30,34 +30,64 @@
     }
     take(input,0);return [...out.values()];
   };
-  function restored(){
-    const raw=read(listKey,{}),result={};
+  // A missing key means an empty list. A failed read must never authorize a write.
+  const emptyLists=()=>Object.fromEntries(kinds.map(k=>[k,new Map()]));
+  function readLists(previous){
+    let source,record;
+    try{
+      source=localStorage.getItem(listKey);
+      if(previous&&!previous.unavailable&&source===previous.source)return previous;
+      record=source===null?{}:JSON.parse(source);
+      if(!record||typeof record!=="object"||Array.isArray(record))throw Error();
+    }catch{
+      if(previous?.unavailable)return previous;
+      return {unavailable:true,maps:previous?.maps||emptyLists()};
+    }
+    const maps=emptyLists(),damaged=new Set();
     for(const k of kinds){
-      const m=result[k]=new Map();
-      if(Array.isArray(raw?.[k]))for(const value of raw[k].slice(0,500)){
+      if(!Object.prototype.hasOwnProperty.call(record,k))continue;
+      const values=record[k],m=maps[k];
+      if(!Array.isArray(values)){damaged.add(k);continue}
+      for(const value of values.slice(0,500)){
         const name=tidy(k,value);if(name)m.set(normalize(name),name);
       }
+      // Preserve unrecognized, duplicate and over-limit entries on disk.
+      if(m.size!==values.length)damaged.add(k);
     }
-    return result;
+    return {source,record,maps,damaged};
   }
-  let lists=restored();
+  let snapshot=readLists();
+  function refreshLists(){
+    const next=readLists(snapshot);
+    if(next!==snapshot){snapshot=next;notify()}
+  }
+  window.addEventListener?.("storage",e=>{if(e.key==null||e.key===listKey)refreshLists()});
+  window.addEventListener?.("pageshow",refreshLists);
+  window.document?.addEventListener?.("visibilitychange",()=>{if(!document.hidden)refreshLists()});
   function edit(kind,text,remove=false){
     if(!kinds.includes(kind))return "类型无效";
     const name=tidy(kind,text),id=normalize(name);
     if(!name)return kind==="id"?"请输入有效的数字编号":"请输入 1 到 120 个字符";
-    const m=new Map(lists[kind]);
-    if(remove)m.delete(id);
+    // Re-read even if no storage event arrived while this view was suspended.
+    refreshLists();
+    if(snapshot.unavailable)return "保存失败，无法读取本机名单，原记录未改动";
+    if(snapshot.damaged.has(kind))return "保存失败，此类名单格式异常，原记录未改动";
+    const m=new Map(snapshot.maps[kind]);
+    if(remove){if(!m.delete(id))return "此项已移除"}
     else{
       if(m.has(id))return "已在名单中";
       if(m.size>=500)return "此类名单已满，请先移除部分条目";
       m.set(id,name);
     }
-    const next={...lists,[kind]:m};
-    if(!save(listKey,Object.fromEntries(kinds.map(k=>[k,[...next[k].values()]]))))return "保存失败，请检查本机存储";
-    lists=next;notify();return "";
+    const record={...snapshot.record,[kind]:[...m.values()]};
+    let source;
+    try{source=JSON.stringify(record);localStorage.setItem(listKey,source)}
+    catch{return "保存失败，请检查本机存储"}
+    snapshot={...snapshot,source,record,maps:{...snapshot.maps,[kind]:m}};
+    notify();return "";
   }
-  const contains=(k,v)=>lists[k].has(keyOf(k,v));
-  const countBlocked=()=>kinds.slice(1).reduce((n,k)=>n+lists[k].size,0);
+  const contains=(k,v)=>snapshot.maps[k].has(keyOf(k,v));
+  const countBlocked=()=>kinds.slice(1).reduce((n,k)=>n+snapshot.maps[k].size,0);
   const authorPath=name=>"/?jm=author&name="+encodeURIComponent(name);
   function metadata(b){
     return {
@@ -69,6 +99,7 @@
   }
   function excluded(m){
     if(!m)return false;
+    const lists=snapshot.maps;
     if(m.authors.some(a=>lists.author.has(a))||m.tags.some(t=>lists.tag.has(t)))return true;
     for(const word of lists.title.keys())if(m.titles.some(t=>t.includes(word)))return true;
     return false;
@@ -101,35 +132,44 @@
   }
   function Lists({R,Link}){
     const h=R.createElement,[tab,select]=R.useState(()=>window.JMBack?.origin()?.tab||""),[kind,pick]=R.useState("title"),
-      [input,set]=R.useState(""),[message,say]=R.useState("");
+      [input,set]=R.useState(""),[feedback,setFeedback]=R.useState(null);
     useChange(R);
+    const say=text=>setFeedback(text?{text,snapshot}:null);
+    const message=feedback?.snapshot===snapshot?feedback.text:"";
     const root=R.useRef(null);
     R.useEffect(()=>{if(tab)window.JMBack?.restore(root.current,false)},[]);
     const following=tab==="follow",type=following?"follow":kind;
-    function change(k){set("");say("");select(k===tab?"":k)}
+    function change(k){if(k!==tab)refreshLists();set("");say("");select(k===tab?"":k)}
     const toggle=(id,title,count)=>h("button",{type:"button","aria-expanded":tab===id,onClick:()=>change(id)},title+" · "+count);
     function submit(e){
       e.preventDefault();
       const err=edit(type,input);
       say(err||"已保存到本机");if(!err)set("");
     }
-    const rows=(following?["follow"]:kinds.slice(1)).flatMap(k=>[...lists[k].values()].reverse().map(name=>[k,name]));
+    const lists=snapshot.maps,shown=following?["follow"]:kinds.slice(1);
+    const damaged=shown.filter(k=>snapshot.damaged?.has(k)).map(k=>captions[k]);
+    const warning=snapshot.unavailable?"本机名单暂时无法读取，已保留原记录。":
+      damaged.length?"以下分类格式异常，暂时只读："+damaged.join("、"):"";
+    const rows=shown.flatMap(k=>[...lists[k].values()].reverse().map(name=>[k,name]));
     return h("section",{className:"jm-lists",ref:root},
-      h("div",{className:"jm-tabs"},toggle("follow","关注作者",lists.follow.size),toggle("block","黑名单",countBlocked())),
+      h("div",{className:"jm-tabs"},toggle("follow","关注作者",snapshot.unavailable?"—":lists.follow.size),toggle("block","黑名单",snapshot.unavailable?"—":countBlocked())),
       !!tab&&h("div",{className:"jm-manager"},
-        h("p",null,following?"点作者名查看作品，从右边缘左滑收起。关注仅保存在本机。":"标题按关键词匹配，作者、标签和编号按整项匹配。只隐藏作品，不会取消收藏。"),
+        h("p",null,following?"点作者名查看作品，从右边缘左滑收起。关注仅保存在本机，各账号共用。":"本机各账号共用。标题按关键词匹配，作者、标签和编号按整项匹配。只隐藏作品，不会取消收藏。"),
+        warning&&h("div",{role:"alert"},
+          h("p",null,warning),
+          h("button",{type:"button",onClick:()=>{refreshLists();say("")}},"重新读取名单")),
         h("form",{onSubmit:submit},
           !following&&h("select",{"aria-label":"屏蔽类型",value:type,onChange:e=>{pick(e.target.value);say("");set("")}},
             ["title","author","tag","id"].map(k=>h("option",{key:k,value:k},captions[k]))),
           h("input",{value:input,maxLength:120,"aria-label":captions[type],placeholder:following?"输入作者名":"输入"+captions[type],
             autoComplete:"off",onChange:e=>{set(e.target.value);say("")}}),
-          h("button",{type:"submit"},following?"关注":"添加")),
+          h("button",{type:"submit",disabled:snapshot.damaged?.has(type)},following?"关注":"添加")),
         message&&h("p",{role:"status"},message),
-        !rows.length?h("p",null,following?"还没有关注作者，可在漫画详情页添加。":"尚未添加屏蔽规则。"):
+        !rows.length?!warning&&h("p",null,following?"还没有关注作者，可在漫画详情页添加。":"尚未添加屏蔽规则。"):
         h("ul",null,rows.map(([k,name])=>h("li",{key:k+":"+name},
           following?h(Link||"a",Link?{to:authorPath(name),className:"jm-person-name"}:{href:authorPath(name),className:"jm-person-name"},name):
             h("span",{className:"jm-rule"},h("small",null,captions[k]),name),
           following&&contains("author",name)&&h("small",null,"已屏蔽"),
-          h("button",{type:"button","aria-label":(following?"取消关注 ":"移除 ")+name,
+          h("button",{type:"button",disabled:snapshot.damaged?.has(k),"aria-label":(following?"取消关注 ":"移除 ")+name,
             onClick:()=>say(edit(k,name,true)||"已移除")},following?"取消关注":"移除"))))));
   }

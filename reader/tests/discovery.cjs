@@ -175,6 +175,63 @@ function fixture(shared=new Map()){
    assert.ok(!fixture(h.storage).plus.contains('follow','a春'));
    assert.ok(q.hidden({author:'A春'}));assert.equal(h.requests.length,0);
  });
+ await test('两个页面先后增删名单，旧页面不会抹去新关注或恢复已经移除的规则',()=>{
+   const a=fixture(),p=a.plus;
+   p.edit('author','甲');p.edit('follow','乙');
+   const q=fixture(a.storage).plus;
+   assert.equal(p.edit('author','甲',true),'');assert.equal(p.edit('follow','丙'),'');
+   assert.equal(q.edit('follow','丁'),'');assert.equal(q.edit('title','清晨'),'');
+   const saved=fixture(a.storage).plus;
+   for(const name of ['乙','丙','丁'])assert.ok(saved.contains('follow',name),name);
+   assert.ok(!saved.hidden({author:'甲'}));assert.ok(saved.hidden({name:'清晨'}));
+   assert.equal(p.edit('follow','丁'),'已在名单中');
+   assert.ok(p.hidden({name:'清晨'}));
+ });
+ await test('读取名单失败时拒绝写入，恢复读取后重试保留原有关注和屏蔽',()=>{
+   const key='jm.lists.v1',raw=JSON.stringify({follow:['甲'],tag:['旅行']});
+   const store=new Map([[key,raw]]),get=store.get.bind(store);
+   store.get=k=>{if(k===key)throw Error('unavailable');return get(k)};
+   const h=fixture(store),p=h.plus;
+   assert.match(p.edit('follow','乙'),/保存失败/);assert.equal(get(key),raw);
+   store.get=get;h.emit('pageshow');assert.ok(p.contains('follow','甲'));assert.ok(p.hidden({tag:'旅行'}));
+   assert.equal(p.edit('follow','乙'),'');
+   assert.deepEqual(JSON.parse(get(key)).follow,['甲','乙']);assert.equal(h.requests.length,0);
+ });
+ await test('名单损坏时保留原文与上次有效的屏蔽，重读后允许继续编辑',()=>{
+   const h=fixture(),p=h.plus,key='jm.lists.v1';
+   p.edit('id','88');
+   const original=h.storage.get(key);
+   for(const value of ['{"follow":', 'null', '[]', '"bad"', 'false']){
+     h.storage.set(key,value);
+     assert.match(p.edit('id','88',true),/保存失败/);assert.equal(h.storage.get(key),value);
+     assert.ok(p.hidden({id:88}));
+   }
+   h.storage.set(key,original);assert.equal(p.edit('id','88',true),'');assert.ok(!p.hidden({id:88}));
+ });
+ await test('保护异常和超长的分类，不丢弃其他字段，正常分类仍可增删',()=>{
+   const key='jm.lists.v1',data={tag:[null,'旅行'],author:'坏数据',title:Array.from({length:501},(_,i)=>'词'+i),extra:['保留']};
+   const h=fixture(new Map([[key,JSON.stringify(data)]])),p=h.plus;
+   assert.ok(p.hidden({tags:['旅行']}));
+   for(const k of ['tag','author','title'])assert.match(p.edit(k,k==='title'?'词1':'甲',true),/保存失败/);
+   assert.equal(p.edit('follow','乙'),'');
+   assert.deepEqual(JSON.parse(h.storage.get(key)),{...data,follow:['乙']});
+ });
+ await test('恰好 500 条关注仍能移除，旧页面不能突破上限或丢掉最后一项',()=>{
+   const h=fixture(),key='jm.lists.v1',follow=Array.from({length:500},(_,i)=>'作者'+i);
+   const full=JSON.stringify({follow});h.storage.set(key,full);
+   assert.match(h.plus.edit('follow','新人'),/已满/);assert.equal(h.storage.get(key),full);
+   assert.equal(h.plus.edit('follow','作者2',true),'');assert.equal(h.plus.edit('follow','新人'),'');
+   assert.deepEqual(JSON.parse(h.storage.get(key)).follow,[...follow.filter(x=>x!=='作者2'),'新人']);
+ });
+ await test('回到前台后跟随最新的屏蔽，清空后不复活旧名单，写入失败不修改界面',()=>{
+   const h=fixture(),p=h.plus,key='jm.lists.v1';
+   p.edit('follow','甲');
+   h.storage.set(key,JSON.stringify({author:['乙']}));h.emit('visibilitychange');
+   assert.ok(!p.contains('follow','甲'));assert.ok(p.hidden({author:'乙'}));
+   h.storage.delete(key);h.emit('storage');assert.ok(!p.hidden({author:'乙'}));
+   h.ctx.localStorage.setItem=()=>{throw Error('quota')};
+   assert.match(p.edit('author','丙'),/保存失败/);assert.ok(!p.hidden({author:'丙'}));assert.ok(!h.storage.has(key));
+ });
  await test('作者分隔、多作者和对象标签精确匹配，关键词支持符号，不把规则当正则',()=>{
    const h=fixture(),p=h.plus;
    for(const [kind,v] of [['author','小明'],['tag','#晨光'],['title','[星.*]'],['id','JM８８']])assert.equal(p.edit(kind,v),'');

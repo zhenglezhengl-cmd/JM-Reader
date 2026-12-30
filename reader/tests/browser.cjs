@@ -409,6 +409,44 @@ const root=process.argv[2],read=f=>fs.readFileSync(path.join(root,f),"utf8");
    assert.equal(await downloadLink.getAttribute("href"),apk("2.2.5"));
    assert.deepEqual(requests,[latest,latest,manifest,manifest]);assert.deepEqual(errors,[]);
    console.log("PASS Browser: reconnect refreshes the APK button once without hitting the rate-limited API");
+   // Simulate a failed local read while writes would still succeed.
+   await page.evaluate(()=>localStorage.setItem("jm.lists.v1",JSON.stringify({follow:["青山"],tag:["旅行"]})));
+   await boot();
+   await page.evaluate(()=>{
+     const R=req(9950),dom=req(17119),root=dom.createRoot(document.getElementById("root"));
+     dom.flushSync(()=>root.render(R.createElement(JMPlus.Lists,{R})));
+   });
+   await click("关注作者 · 1");
+   const draft=page.locator(".jm-manager input");
+   await draft.fill("远山");
+   await page.evaluate(()=>{
+     const get=Storage.prototype.getItem;
+     window.restoreReads=()=>{Storage.prototype.getItem=get};
+     Storage.prototype.getItem=function(k){
+       if(k==="jm.lists.v1")throw new DOMException("unavailable","SecurityError");
+       return get.call(this,k);
+     };
+   });
+   await click("关注");await visible("保存失败，无法读取本机名单");
+   assert.equal(await draft.inputValue(),"远山");await visible("青山");
+   const readLists=()=>page.evaluate(()=>JSON.parse(localStorage.getItem("jm.lists.v1")));
+   await page.evaluate(()=>window.restoreReads());
+   assert.deepEqual(await readLists(),{follow:["青山"],tag:["旅行"]});
+   await click("重新读取名单");await click("关注");await visible("关注作者 · 2");
+   assert.equal(await draft.inputValue(),"");
+   assert.deepEqual(await readLists(),{follow:["青山","远山"],tag:["旅行"]});
+   console.log("PASS Browser: a failed list read keeps the draft and both lists intact through retry");
+   const other=await page.context().newPage();
+   await other.route("**/*",route=>route.fulfill({contentType:"text/html",body:"<!doctype html>"}));
+   await other.goto("https://local.example.org/");
+   await other.evaluate(()=>localStorage.setItem("jm.lists.v1",JSON.stringify({follow:["晚风"],tag:["旅行",null]})));
+   await visible("晚风");await click("黑名单 · 1");await visible("暂时只读");
+   assert.ok(await page.getByRole("button",{name:"移除 旅行"}).isDisabled());
+   await draft.fill("星空");await click("添加");await visible("黑名单 · 2");
+   assert.deepEqual(await readLists(),{follow:["晚风"],tag:["旅行",null],title:["星空"]});
+   await other.evaluate(()=>localStorage.removeItem("jm.lists.v1"));await visible("黑名单 · 0");
+   await visible("尚未添加屏蔽规则");await other.close();assert.deepEqual(errors,[]);
+   console.log("PASS Browser: storage events refresh the list and an unreadable category stays protected");
  }catch(e){
    console.log('Test screen',await page.locator('body').innerText().catch(()=>""),errors);
    throw e
