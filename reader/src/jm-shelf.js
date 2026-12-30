@@ -101,10 +101,9 @@
   function use(R, props) {
     const {kind, data, edit, setEdit, dialog, user, navigate, notify, cap, paged}=props;
     const h=R.createElement, novel=kind==="novel";
-    const controller=useController(R,props);
-    const {busy,failure,retry,go}=controller;
-    const items = controller.matches && Array.isArray(data.list)?data.list:[];
-    const folderList = controller.matches?foldersOf(data.folder_list):[];
+    const source=shelfSource(props);
+    const items = source.matches && Array.isArray(data.list)?data.list:[];
+    const folderList = source.matches?foldersOf(data.folder_list):[];
     const account = user?.uid;
     const key=props.loggedIn&&account!=null&&String(account)!==""?"jm.reader.stars.1."+kind+"."+account:"";
     const [prefs,state]=useFilters(R,account,kind);
@@ -129,11 +128,11 @@
     },[readKey,key,edit.edit]);
     const shown=window.JMPlus.useGrid(R,items,novel);
     const books = R.useMemo(()=>organize(shown,prefs.query,prefs.mode,read,stars,prefs.alpha),[shown,prefs,read,stars]);
-    const total = controller.matches?Number(data.total)||items.length:0;
+    const controller=useController(R,props,source,books);
+    const {busy,failure,retry,go,chosen}=controller;
+    const total = source.matches?Number(data.total)||items.length:0;
     const folder=String(edit.folder_id??"");
     const isEditing=!!edit.edit;
-    const checked = new Set(String(edit.aid||"").split(",").filter(Boolean));
-    const chosen = books.map(id).filter(v=>checked.has(v));
     const scroll=R.useRef(null);
     R.useEffect(()=>{
       const row=scroll.current, chip=row?.querySelector('[aria-pressed="true"]');

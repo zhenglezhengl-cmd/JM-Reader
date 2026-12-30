@@ -17,6 +17,10 @@ const begin=async(k)=>{
   const h=await open(k);h.click('短篇');await h.wait();
   batch(h);h.click('移动到文件夹');return h;
 };
+const confirmRemoval=async k=>{
+  const h=await open(k);h.click('短篇');await h.wait();
+  batch(h);h.click('取消收藏');return h;
+};
 const posts=h=>h.calls.filter(x=>x[0]==='POST');
 const change=(h,name,value)=>{h.find(name).onChange({currentTarget:{value}});h.render()};
 const last=h=>h.calls.at(-1)[1];
@@ -118,6 +122,86 @@ async function suite(k) {
    h.click('取消收藏');const d=h.dialog('alert');await Promise.all([d.handleAction('mark',selected(h)),d.handleAction('mark',selected(h))]);await h.wait();
    assert.equal(posts(h).length,1);assert.equal(last(h).folder_id,'21');assert.equal(h.cards().editFolder.edit,false);
  });
+ await run('换账号后旧的取消收藏确认失效，不能操作同编号的作品',async()=>{
+   const h=await confirmRemoval(k),old=h.dialog('alert');
+   h.changeUser(8);await h.wait();await old.handleAction('mark',old.edit.aid);
+   assert.equal(posts(h).length,0);assert.equal(h.cards().list.length,20);
+ });
+ await run('本机登录账号已改变但旧页面仍在显示时不发送收藏请求',async()=>{
+   const h=await confirmRemoval(k),d=h.dialog('alert');
+   h.localStorage.setItem('memberInfo',JSON.stringify({uid:8}));
+   await d.handleAction('mark',d.edit.aid);
+   assert.equal(posts(h).length,0);assert.ok(!h.dialog('alert'));assert.equal(selected(h),'');
+   assert.match(h.notes.at(-1)[0],/账号/);
+ });
+ await run('被替换的目标选择器不能再关闭新弹窗或修改新目标',async()=>{
+   const h=await begin(k),old=h.dialog('move'),next=choose(h);
+   old.setDialogOpen({...old.dialogOpen,folder:false});
+   old.setEditFolder({...old.editFolder,folder_id:'21',folder_name:'短篇'});
+   assert.equal(h.dialog('move')?.editFolder.folder_id,'22');assert.equal(posts(h).length,0);
+   await next.handleEditFolder('move');assert.equal(posts(h).length,1);
+ });
+ await run('退出页面后旧的移动确认不能发起写入',async()=>{
+   const h=await begin(k),old=choose(h);h.unmount();
+   await old.handleEditFolder('move');assert.equal(posts(h).length,0);
+ });
+ await run('关闭确认后旧回调不能误删，重新确认只提交一次',async()=>{
+   const h=await confirmRemoval(k),old=h.dialog('alert');
+   old.setEdit({...old.edit,edit:false,alert:false,aid:''});h.render();
+   await old.handleAction('mark',old.edit.aid);assert.equal(posts(h).length,0);
+   h.click('取消收藏');const current=h.dialog('alert');
+   await current.handleAction('mark',current.edit.aid);await h.wait();
+   await current.handleAction('mark',current.edit.aid);assert.equal(posts(h).length,1);
+ });
+ await run('更换目标文件夹后旧确认不能移动到前一个目标',async()=>{
+   const h=instance(k);h.net.folders.push({FID:'23',name:'新目录'});await h.wait();
+   h.click('短篇');await h.wait();batch(h);h.click('移动到文件夹');
+   const old=choose(h),current=choose(h,'新目录');
+   await old.handleEditFolder('move');assert.equal(posts(h).length,0);
+   current.setDialogOpen({...current.dialogOpen,folder:false});
+   await current.handleEditFolder('move');assert.equal(posts(h).length,1);
+   assert.equal(posts(h)[0][1].folder_id,'23');
+ });
+ if(k==='comic'){
+   await run('确认时重新读取本机黑名单，即使存储变化事件尚未送达也不提交',async()=>{
+     const h=await confirmRemoval(k),d=h.dialog('alert');
+     h.localStorage.setItem('jm.lists.v1',JSON.stringify({id:['4','6']}));
+     await d.handleAction('mark',d.edit.aid);
+     assert.equal(posts(h).length,0);assert.ok(!h.dialog('alert'));
+     assert.equal(h.cards().list.length,18);assert.equal(selected(h).split(',').length,18);
+     assert.ok(!selected(h).split(',').some(x=>x==='4'||x==='6'));
+   });
+   await run('选中项全部隐藏后退出批量模式，清空勾选和目标目录',async()=>{
+     const h=await begin(k),old=choose(h);
+     h.localStorage.setItem('jm.lists.v1',JSON.stringify({title:['测试书']}));
+     await old.handleEditFolder('move');
+     assert.equal(posts(h).length,0);assert.ok(!h.dialog('move'));
+     assert.equal(h.cards().editFolder.edit,false);assert.equal(selected(h),'');
+     assert.equal(h.cards().list.length,0);
+   });
+   await run('弹出取消收藏后部分作品被屏蔽，中止整批，重新确认只提交可见项',async()=>{
+     const h=await confirmRemoval(k),before=h.dialog('alert');
+     h.ctx.JMPlus.remember(3,{id:3,tags:['NTR']});
+     const confirm=h.dialog('alert')||before;
+     await confirm.handleAction('mark',confirm.edit.aid);
+     assert.equal(posts(h).length,0);assert.ok(!h.dialog('alert'));
+     const left=Array.from(h.cards().list,b=>String(b.id));
+     assert.equal(left.length,19);assert.ok(!left.includes('3'));assert.equal(selected(h),left.join(','));
+     h.click('取消收藏');const d=h.dialog('alert');assert.match(d.edit.message,/19/);
+     await d.handleAction('mark',d.edit.aid);assert.equal(posts(h).length,1);
+     assert.equal(posts(h)[0][1].aid,left.join(','));
+   });
+   await run('刚屏蔽作品且界面尚未重绘时，确认移动也不能提交过期勾选',async()=>{
+     const h=await begin(k),d=choose(h);
+     h.ctx.JMPlus.remember(5,{id:5,tags:['AI']});
+     d.setDialogOpen({...d.dialogOpen,folder:false});await d.handleEditFolder('move');
+     assert.equal(posts(h).length,0);assert.ok(!h.dialog('move'));
+     assert.ok(!selected(h).split(',').includes('5'));assert.equal(selected(h).split(',').length,19);
+     h.click('移动到文件夹');const next=choose(h);
+     await next.handleEditFolder('move');assert.equal(posts(h).length,1);
+     assert.ok(!posts(h)[0][1].aid.split(',').includes('5'));
+   });
+ }
  await run('网络中断不自动重复写入',async()=>{
    const h=await begin(k);const d=choose(h);h.net.reject=true;await d.handleEditFolder('move');await h.wait();
    assert.equal(posts(h).length,1);assert.equal(h.notes.at(-1)[1],'error');

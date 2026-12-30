@@ -490,8 +490,46 @@ const root=process.argv[2],read=f=>fs.readFileSync(path.join(root,f),"utf8");
    await click("重新读取置顶");
    await page.getByRole("button",{name:"取消置顶 样书4"}).waitFor({timeout:5000});
    assert.equal(await page.locator(".jm-pin").count(),1);assert.equal(await readPins(),'["4"]');
-   await other.close();assert.deepEqual(errors,[]);
+   assert.deepEqual(errors,[]);
    console.log("PASS Browser: a broken pin record cannot be overwritten and can be reloaded in the saved filter");
+   // Exercise the packaged shelf and toolbar. Simulate the dialogs and server writes.
+   await boot();
+   await page.evaluate(()=>{
+     const R=req(9950),dom=req(17119),h=R.createElement;
+     const data={list:[101,102,103].map(id=>({id,name:"样书"+id})),folder_list:[{FID:"22",name:"长篇"}],
+       jmSource:{owner:"42",paged:false,folder_id:"21",o:"mr",page:1}};
+     window.writes=[];
+     function Batch(){
+       const [edit,setEdit]=R.useState({edit:false,folder_id:"21",folder_name:"短篇",o:"mr"});
+       const [dialogs,dialog]=R.useState({}),[notice,notify]=R.useState("");
+       const m=JMShelf.use(R,{kind:"comic",data,edit,setEdit,dialog,notify,user:{uid:42},loggedIn:true,
+         page:1,paged:false,setPage:()=>{},loading:()=>{},clear:()=>{},commit:()=>{},
+         load:async q=>JMShelf.receive(q,data,()=>{}),
+         remove:async ids=>{writes.push(["remove",ids]);return {status:"ok",type:"remove"}},
+         move:async (folder,ids)=>{writes.push(["move",folder.folder_id,ids]);return {status:"ok"}}});
+       const d=m.moveProps;
+       return h("div",{className:m.wrapper},m.toolbar,h("p",null,notice),
+         edit.alert&&h("button",{onClick:()=>m.alertProps.handleAction("mark",edit.aid)},edit.message),
+         dialogs.folder&&h("div",null,
+           h("button",{onClick:()=>d.setEditFolder({folder_id:"22",folder_name:"长篇"})},"选择长篇"),
+           // Production move dialogs close first, then confirm within this same event.
+           d.editFolder.folder_id&&h("button",{onClick:()=>{
+             d.setDialogOpen({folder:false});d.handleEditFolder("move");
+           }},"确认移动")));
+     }
+     const root=dom.createRoot(document.getElementById("root"));
+     dom.flushSync(()=>root.render(h(Batch)));
+   });
+   await click("批量管理");await click("全选结果");await click("取消收藏");await visible("确认取消这 3 项收藏");
+   await other.evaluate(()=>localStorage.setItem("jm.lists.v1",JSON.stringify({id:["102"]})));
+   await visible("请重新确认选择");await visible("已选 2 / 2");
+   assert.equal(await page.getByText("确认取消这 3 项收藏").count(),0);
+   assert.deepEqual(await page.evaluate(()=>window.writes),[]);
+   console.log("PASS Browser: a new blacklist entry dismisses the outdated confirmation without a write");
+   await click("移动到文件夹");await click("选择长篇");await click("确认移动");await visible("已移动");
+   assert.deepEqual(await page.evaluate(()=>window.writes),[["move","22","101,103"]]);
+   await other.close();assert.deepEqual(errors,[]);
+   console.log("PASS Browser: fresh confirmation moves exactly the two remaining visible works");
  }catch(e){
    console.log('Test screen',await page.locator('body').innerText().catch(()=>""),errors);
    throw e

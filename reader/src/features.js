@@ -34,6 +34,11 @@
     return blocked(book,cached)||!!(mask&&(mask&(flags(book)|(cached?.mask||0))));
   }
   const visible=list=>Array.isArray(list)?list.filter(b=>b&&!hidden(b)):[];
+  // Storage notifications from a second page may still be queued at confirmation.
+  function visibleSelection(list){
+    refreshLists();
+    return visible(list);
+  }
   function sections(list){
     if(!Array.isArray(list))return [];
     return list.flatMap(group=>{
@@ -226,5 +231,5 @@
       h("button",{type:"button",className:"jb-entry",onClick:()=>window.JMBooks.library()}, "离线书架 · 下载管理"),
       notice&&h("p",{role:"alert"},notice),h(Lists,{R,Link}),h(window.JMPlus.Tools,{R,compact}));
   }
-  window.JMPlus={AuthorActions,Lists,useAuto,useManual,Settings,Love,hidden,useGrid,useSections,remember,visible,useChange};
+  window.JMPlus={AuthorActions,Lists,useAuto,useManual,Settings,Love,hidden,useGrid,useSections,remember,visible,visibleSelection,useChange};
 })();
