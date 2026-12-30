@@ -4,7 +4,9 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),path=require("
 const root=process.argv[2],read=f=>fs.readFileSync(path.join(root,f),"utf8");
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME||"/usr/bin/google-chrome",headless:true});
- const page=await browser.newPage({viewport:{width:390,height:800}});
+ // Explicit context lets a second same-origin page share the WebView's local data.
+ const context=await browser.newContext({viewport:{width:390,height:800}});
+ const page=await context.newPage();
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  const click=async label=>page.getByRole('button',{name:label,exact:true}).first().click({timeout:6000});
  const visible=async text=>page.getByText(text,{exact:false}).first().waitFor({state:"visible",timeout:6000});
@@ -436,7 +438,7 @@ const root=process.argv[2],read=f=>fs.readFileSync(path.join(root,f),"utf8");
    assert.equal(await draft.inputValue(),"");
    assert.deepEqual(await readLists(),{follow:["青山","远山"],tag:["旅行"]});
    console.log("PASS Browser: a failed list read keeps the draft and both lists intact through retry");
-   const other=await page.context().newPage();
+   const other=await context.newPage();
    await other.route("**/*",route=>route.fulfill({contentType:"text/html",body:"<!doctype html>"}));
    await other.goto("https://local.example.org/");
    await other.evaluate(()=>localStorage.setItem("jm.lists.v1",JSON.stringify({follow:["晚风"],tag:["旅行",null]})));
