@@ -40,6 +40,11 @@ jobs:
         working-directory: reader
         run: |
           set -euo pipefail
+          if ! fc-list :lang=zh | grep -q .; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+          fi
+          fc-match 'sans-serif:lang=zh-cn'
           npm install --prefix "$RUNNER_TEMP/web" --no-audit --no-fund --ignore-scripts --no-package-lock --no-save playwright-core@1.54.2
           unzip -q ../v1/JMComic-1.apk 'assets/public/*.js' 'assets/public/*.css' -d "$RUNNER_TEMP/web"
           mkdir -p "$RUNNER_TEMP/screens"
