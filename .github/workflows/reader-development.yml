@@ -38,7 +38,7 @@ jobs:
           python3 reader/tests/verify.py v5/JMComic-5.apk --version 5 --code 5
           python3 reader/tests/verify.py v6/JMComic-6.apk --version 6 --code 6
           apk=v7/JMComic-7.apk
-          echo "4bad2312e16d20d0abfbca2529a069f1b8bad45c13f789f4566280074a6bb7c6  $apk" | sha256sum -c -
+          echo "87dfa4b6d736acdabf8f8d8b48723924c700e3cb99dac18bf1f7447dcda7c683  $apk" | sha256sum -c -
           python3 reader/tests/upgrade.py "$apk"
           aapt dump badging "$apk" > "$RUNNER_TEMP/identity"
           grep -Fx "application-label:'JMComic'" "$RUNNER_TEMP/identity"

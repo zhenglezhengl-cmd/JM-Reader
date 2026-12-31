@@ -13,6 +13,7 @@ def reader(k,s):
         s=one(s,'console.error("React Router caught the following error during render",e,t)','window.JMDoctor?.exception("ui",e)')
         s=one(s,'(0,K.jsx)("p",{className:"text-xs",style:{opacity:.4,maxWidth:"100%",wordBreak:"break-word"},children:e.message})','(0,K.jsx)("button",{type:"button",onClick:()=>window.JMDoctor.open(),style:{padding:"12px",textDecoration:"underline"},children:"诊断中心"})')
     if k=='7890':
+        s=one(s,'(0,n.useEffect)((()=>{M&&L?', 'window.JMWatch.useTarget(n,_,S,M,L,de);(0,n.useEffect)((()=>{M&&L?')
         s=one(s,'(0,j.jsx)(y,{className:"text-2xl"}),(0,j.jsx)("span",{className:"text-center",onClick:()=>{var e;(null===(e=ee.series)','''(0,j.jsx)(y,{className:"text-2xl"}),(0,j.jsx)("span",{className:"text-center",children:W("detail.download")})],onClick:()=>window.JMBooks.picker(ee,K,()=>{var e;(null===(e=ee.series)''')
         s=one(s,'xe("/comic/detail/download?id=".concat(K))},children:W("detail.download")})]})','xe("/comic/detail/download?id=".concat(K))})})')
     if k=='2914':

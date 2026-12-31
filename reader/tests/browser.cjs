@@ -105,6 +105,39 @@ const root=process.argv[2],read=f=>fs.readFileSync(path.join(root,f),"utf8");
    await page.evaluate(()=>localStorage.removeItem("jm.reading.preload"));
    console.log("PASS Browser: neither forbidden responses nor image query strings trigger alternate routing");
    await boot();
+   await page.evaluate(()=>{
+     const R=req(9950),dom=req(17119),h=R.createElement,root=dom.createRoot(document.getElementById("root"));
+     localStorage.setItem("memberInfo",JSON.stringify({uid:42}));
+     localStorage.setItem("jwttoken",JSON.stringify("fixture-login"));
+     window.fixtureBook={id:"356875",name:"追更测试",purchased:"",series:[{id:"356876",sort:1}]};
+     window.destination=null;
+     const mock={async fetchGet(url,params,ok){
+       ok({code:200,data:url.endsWith("API_FAVORITE_LIST")?{list:[{id:fixtureBook.id}],total:1}:fixtureBook});
+     }};
+     const Link=({to,children,state})=>h("a",{href:to,onClick:e=>{e.preventDefault();destination={to,state}}},children);
+     function Profile(){
+       JMPlus.useAuto(R,{hostReady:true,logined:true,memberInfo:{uid:42}},mock,x=>"https://api.example.org/"+x);
+       return h(JMPlus.Settings,{R,Link});
+     }
+     window.closeProfile=()=>root.unmount();
+     dom.flushSync(()=>root.render(h(Profile)));
+   });
+   await page.locator(".js-watch summary").click({timeout:3500});
+   await page.getByRole("switch",{name:"应用内更新提醒"}).click({timeout:3000});
+   await visible("已检查 1 部");
+   assert.equal(await page.locator(".js-watch article").count(),0);
+   await page.evaluate(()=>fixtureBook.series.push({id:"356877",sort:2}));
+   await click("立即检查");await visible("1 话未读");
+   assert.equal(await page.locator("html").getAttribute("data-jm-news"),"yes");
+   assert.equal(await page.locator(".js-watch article a").count(),1);
+   await page.locator(".js-watch article a").click({timeout:3000});
+   assert.deepEqual(await page.evaluate(()=>[destination.to,destination.state.jmUpdate]),["/comic/detail?id=356875&readId=356877","356875/356877"]);
+   await page.evaluate(()=>JMBooks.online(fixtureBook,fixtureBook.id,"356877",data("356877")));
+   await canvasReady();await click("关闭");await page.locator(".js-watch article").waitFor({state:"detached",timeout:3000});
+   assert.equal(await page.locator("html").getAttribute("data-jm-news"),"no");
+   await page.evaluate(()=>{closeProfile();for(const key of ["memberInfo","jwttoken","jm.fav.changes.1.42"])localStorage.removeItem(key)});
+   console.log("PASS Browser: signed-in fixture opts in, checks a new chapter and clears the badge on a decoded page");
+   await boot();
    const key='42/356899/356899';
    const saved=()=>page.evaluate(k=>JMBooks.readPos(k),key);
    const openOnline=()=>page.evaluate(()=>JMBooks.online({id:"356899",name:"Retry"},"356899","356899",data("356899")));

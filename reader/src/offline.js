@@ -1109,7 +1109,7 @@
     const [classic,set]=R.useState(()=>W.JMReading.value("engine")===1);
     const [failed,fail]=R.useState("");
     const route=String(a)+"/"+String(c),key=pageKey(a,c);
-    const eligible=!!(id(a)&&id(c)&&!blocked(book)&&!blocked(data)&&String(data?.id)===String(c)&&
+    const eligible=!!(id(a)&&id(c)&&(book?.id==null||String(book.id)===String(a))&&!blocked(book)&&!blocked(data)&&String(data?.id)===String(c)&&
       pages.length&&Array.isArray(data?.images)&&!book?.series?.some?.(row=>String(row.id)===String(c)&&blocked(row)));
     const active=!classic&&failed!==key&&eligible&&loaded;
     const writeEngine=v=>{try{localStorage.setItem("jm.reading.engine",String(v))}catch{}};
@@ -1243,7 +1243,7 @@
       };
     },[album,chapter,data?.id,pages.length,vertical]);
   }
-  W.JMBooks={usePosition,useUnified,warm,pageReady:(c,n)=>mainReader?.ready(c,n),positionInput:()=>mainReader?.interact(),
+  W.JMBooks={usePosition,useUnified,chapters,warm,pageReady:(c,n)=>mainReader?.ready(c,n),positionInput:()=>mainReader?.interact(),
     bind,kick,back,picker,library,openFromStart,online,preloads,retry,
     checkStorage:async()=>transaction(await db(),["tasks","pages"],false,(t,p)=>{t.count();return p.count()}),
     backupOwner:()=>owner,occupied:()=>!!layer,savePos,readPos,pageKey};

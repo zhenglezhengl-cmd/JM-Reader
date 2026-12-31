@@ -15,6 +15,7 @@
       !Number.isFinite(state.when)||!state.books||typeof state.books!=="object"||Array.isArray(state.books))throw Error("state");
     for(const [k,v] of Object.entries(state.books)){
       if(!num(k)||!Array.isArray(v?.seen)||!v.seen.every(num)||!Array.isArray(v.unread)||
+        v.opened!=null&&(!Array.isArray(v.opened)||!v.opened.every(num))||
         !v.unread.every(c=>num(c?.id)&&typeof c.label==="string")||typeof v.name!=="string"||!Number.isFinite(v.at))throw Error("state");
     }
     return state;
@@ -55,8 +56,10 @@
     // A missing or truncated directory cannot erase earlier notifications.
     const before=new Set(old?.seen||[]);
     if(old&&[...before].some(c=>!ids.has(c)))return null;
-    const added=old?rows.filter(c=>!before.has(c.id)):[];
-    return {seen:[...ids],name:String(book.name||book.title||"作品 "+book.id).slice(0,100),
+    // A chapter can be read after the last check but before the next listing.
+    const opened=new Set(old?.opened||[]);
+    const added=old?rows.filter(c=>!before.has(c.id)&&!opened.has(c.id)):[];
+    return {seen:[...ids],opened:[...opened].filter(id=>!ids.has(id)),name:String(book.name||book.title||"作品 "+book.id).slice(0,100),
       unread:[...(old?.unread||[]),...added],at:added.length?now:old?.at||0};
   }
   function halt(s){
@@ -158,9 +161,29 @@
   }
   function mark(album,chapter){
     const s=current;if(!same(s)||!s.data.on)return;
-    const b=s.data.books[album];if(!b?.unread?.length)return;
-    const unread=b.unread.filter(x=>chapter!=null&&x.id!==String(chapter));
-    if(unread.length!==b.unread.length)save(s,{...s.data,books:{...s.data.books,[album]:{...b,unread}}});
+    const b=s.data.books[album];if(!b)return;
+    const id=String(chapter),opened=b.opened||[];
+    const unread=b.unread.filter(x=>chapter!=null&&x.id!==id);
+    const ahead=num(chapter)&&!b.seen.includes(id)&&!opened.includes(id);
+    if(ahead||unread.length!==b.unread.length)save(s,{...s.data,books:{...s.data.books,[album]:{
+      ...b,unread,opened:ahead?[...opened,id].slice(-256):opened}}});
+  }
+  // Land on the normal details route first so entitlement and chapter membership
+  // come from the current catalogue. Only the explicit reminder click may redirect.
+  function useTarget(R,location,navigate,album,chapter,book){
+    const handled=R.useRef(null);
+    R.useEffect(()=>{
+      const key=location.state?.jmUpdate;
+      if(!key||key!==album+"/"+chapter||handled.current===location||!same(current)||!current.data.on||
+        !current.data.books[album]?.unread.some(c=>c.id===chapter)||String(book?.id)!==album||
+        book.purchased==null||!Array.isArray(book.series)||W.JMPlus.hidden(book))return;
+      const row=W.JMBooks.chapters(book,album).find(c=>c.c===chapter);
+      if(!row)return;
+      const index=book.series.findIndex(c=>String(c?.id)===chapter);
+      if(index<0)return;
+      handled.current=location;
+      navigate("/comic/detail/read?id="+album+"&readId="+chapter+"&episode="+Math.floor(index/10)+"&subEpisode="+row.sort,{replace:true});
+    },[location,album,chapter,book,navigate]);
   }
   function Panel({R,Link}){
     const h=R.createElement,[,refresh]=R.useState(rev);
@@ -183,8 +206,8 @@
         h("strong",null,row.name),h("button",{type:"button",onClick:()=>mark(id)},"标为已读"),
         row.unread.map(c=>{
           const to="/comic/detail?id="+id+"&readId="+c.id;
-          return Link?h(Link,{key:c.id,to},c.label+" ›"):h("a",{key:c.id,href:to},c.label+" ›");
+          return Link?h(Link,{key:c.id,to,state:{from:W.location.pathname+W.location.search,jmUpdate:id+"/"+c.id}},c.label+" ›"):h("a",{key:c.id,href:to},c.label+" ›");
         }))));
   }
-  W.JMWatch={Panel,connect,mark};
+  W.JMWatch={Panel,connect,mark,useTarget};
 })();
