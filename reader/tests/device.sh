@@ -3,12 +3,13 @@
 set -euo pipefail
 test "${GITHUB_ACTIONS:-}" = true
 export ANDROID_SERIAL=emulator-5554
-export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/build-tools/35.0.0:$PATH"
+export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/build-tools/35.0.0:$PATH"
 image='system-images;android-30;google_apis;x86_64'
 tmp=$(mktemp -d)
 trap 'adb emu kill >/dev/null 2>&1 || :; tail -8 "$tmp/emu.log" || :' EXIT
 sudo chmod g+rw /dev/kvm
 sudo chgrp "$(id -gn)" /dev/kvm
+command -v sdkmanager || { ls "$ANDROID_HOME/cmdline-tools"; exit 1; }
 sdkmanager --install 'emulator' "$image" >/dev/null
 echo no | avdmanager create avd -f -n jmblank -k "$image" --device pixel_2 >/dev/null
 emulator -avd jmblank -port 5554 -no-window -noaudio -gpu swiftshader_indirect -no-boot-anim -no-snapshot -wipe-data >"$tmp/emu.log" 2>&1 &

@@ -2,7 +2,7 @@ name: Build Android privacy module
 on:
   push:
     branches: [dev/reader]
-    paths: ['reader/native/**', '.github/workflows/reader-development.yml']
+    paths: ['reader/**', '.github/workflows/reader-development.yml']
 permissions:
   contents: read
 jobs:
