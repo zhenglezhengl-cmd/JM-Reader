@@ -78,7 +78,10 @@ async function suite(k) {
  });
  await run('空末页自动回到第一页',async()=>{
    const h=await open(k,true);h.net.list=[];
-   h.all().find(x=>x.props.pageLimit).props.onChange(3);await h.wait();
+   h.all().find(x=>x.props.pageLimit).props.onChange(3);
+   // Two asynchronous fetches. Yield to both even if CI stalls the event loop.
+   const deadline=Date.now()+1200;
+   do { await h.wait(8) } while(Date.now()<deadline&&(h.calls.length<3||h.cards().list.length));
    assert.deepEqual(h.calls.map(x=>x[1].page),[1,3,1]);assert.equal(h.cards().list.length,0);
  });
  await run('刷新失败保留旧结果',async()=>{

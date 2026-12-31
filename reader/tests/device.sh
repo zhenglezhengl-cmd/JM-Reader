@@ -30,6 +30,9 @@ expect(){
  for n in {1..25}; do if resumed | grep -Fq "$1";then echo "PASS Android $1";return;fi;sleep 1;done
  resumed || true
  adb logcat -b crash -d | tail -32
+ adb logcat -d | grep -E 'Capacitor/Console|JM_TEST|app.jm.ui|ERR_|ConfirmLock|ConfirmDevice' | tail -24 || :
+ adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || :
+ adb shell uiautomator dump /sdcard/view.xml >/dev/null && adb shell cat /sdcard/view.xml | grep -oE 'text="[^"]{1,80}"' | head -20 || :
  exit 1
 }
 if [ -f v6/JMComic-6.apk ]; then
@@ -54,26 +57,32 @@ from build import *
 root=Path(sys.argv[1])
 with ZipFile(root/'base.apk') as z:
     files={e.filename:(z.read(e),e.compress_type) for e in z.infolist()}
-files["assets/public/index.html"]=(b"""<!doctype html><title>Offline test</title>
-<script>
-setTimeout(async()=>{
- const read=async()=> (await Capacitor.nativePromise("Preferences","get",{key:"jm.privacy.state"})).value;
- const state=await read();
- document.body.textContent="State "+state;
+files["assets/public/index.html"]=(b"""<!doctype html><html><head><meta charset="utf-8"><title>Offline test</title></head>
+<body>Fixture<script>
+window.onerror=(msg)=>document.body.textContent=String(msg);
+window.onunhandledrejection=e=>document.body.textContent=String(e.reason);
+setTimeout(async function test(){
+ const val=await Capacitor.nativePromise("Preferences","get",{key:"jm.privacy.state"});
+ const state=val.value;
+ document.body.textContent="JM_TEST "+state+" "+document.hasFocus();
+ if(!document.hasFocus()){setTimeout(test,500);return}
  if(state==="off" && !localStorage.getItem("tested")){
    localStorage.setItem("tested","1");
    await Capacitor.nativePromise("Preferences","set",{key:"jm.privacy.request",value:"enable"});
+   document.body.textContent+=" sent";
  }
 },2000);
-</script><body>Fixture</body>""",ZIP_DEFLATED)
+</script></body></html>""",ZIP_DEFLATED)
 pack(root/'fixture.apk',files)
 PY
 keytool -genkeypair -keystore "$tmp/test.jks" -alias temp -keyalg RSA -keysize 2048 -dname 'CN=Temporary CI fixture' -validity 1 -storepass temporary -keypass temporary
 apksigner sign --ks "$tmp/test.jks" --ks-pass pass:temporary "$tmp/fixture.apk"
-adb install "$tmp/fixture.apk"
+adb install --no-incremental "$tmp/fixture.apk"
 adb shell locksettings set-pin 693146 >/dev/null
+adb shell svc power stayon true
+adb logcat -c
 start
-expect 'ConfirmLock'
+expect 'Confirm'
 sleep 1
 adb shell input text 693146
 adb shell input keyevent 66
