@@ -175,10 +175,15 @@
   }
   const total=items=>[...items.values()].reduce((n,t)=>n+t.bytes,0);
   async function prune(d,clear=false,need=0){
+    if(clear){
+      // Missing or corrupt index rows must not leave untracked image blobs behind.
+      await transaction(d,["index","temp"],true,(index,images)=>{index.clear();images.clear()});
+      tmp.clear();cacheReady=true;return;
+    }
     let size=total(tmp)+need;
     const gone=[];
     for(const x of [...tmp.values()].sort((a,b)=>a.at-b.at)){
-      if(clear||Date.now()-x.at>age*day||size>cacheSize*MB){gone.push(x.key);size-=x.bytes}
+      if(Date.now()-x.at>age*day||size>cacheSize*MB){gone.push(x.key);size-=x.bytes}
     }
     if(gone.length){
       await transaction(d,["index","temp"],true,(a,b)=>{for(const k of gone){a.delete(k);b.delete(k)}});
@@ -309,10 +314,23 @@
   async function pageBlob(t,m,i,signal,temporary=false){
     const k=cacheKey(t,m,i),v=gen;
     check(signal);
+    // Only use a completed download from the same account and the same
+    // chapter manifest. A missing or damaged page can still load online.
+    if(temporary){
+      if(loaded&&!tasks.size)await loaded.catch(()=>{});
+      check(signal);
+      const local=tasks.get(t.key);
+      if(local?.state==="done"&&local.key===pageKey(t.a,t.c)&&compatible(local,m)){
+        try{
+          const file=await get(await db(),"pages",local.key+"/"+i);
+          check(signal);
+          if(file)return await validated(file,signal);
+        }catch(e){check(signal);W.JMDoctor?.failure("book",e)}
+      }
+    }
     const hit=await cached(k).catch(()=>null);check(signal);
     if(hit){
-      if(temporary)return hit;
-      // A cached image is only a candidate for a permanent page.
+      // A corrupt temporary image must not trap the reader in a retry loop.
       try{return await validated(hit,signal)}catch(e){
         check(signal);if(!corrupt(e))throw e;
         await discardCached(k);
@@ -583,7 +601,7 @@
     const show=el("p");
     async function update(){
       gen++;await locked(async()=>prune(await db()));
-      show.textContent="本机临时缓存 "+fmt(total(tmp))+" · 当前书架下载 "+fmt(total(tasks));
+      show.textContent=(cacheReady?"本机临时缓存 "+fmt(total(tmp)):"暂时无法统计临时缓存")+" · 当前书架下载 "+fmt(total(tasks));
     }
     layer.append(show,el("p","控制增强阅读的图片缓存。过期图片在启动或写入时清理，不会自动删除已下载漫画。"),
       select("缓存上限",[0,64,128,256,512],cacheSize," MB",n=>{localStorage.setItem("jm.temp.mb",n);cacheSize=n;return update()}),
@@ -593,6 +611,16 @@
   }
   let shelfQuery="",shelfMode="all";
   const normalize=s=>s.normalize("NFKC").trim().toLowerCase();
+  function progressPage(task){
+    const pos=readPos(task.key);
+    return pos.p!=null&&pos.p<task.count?pos.p+1:0;
+  }
+  function matchesMode(mode,task,page){
+    const done=task.state==="done";
+    if(mode==="started")return done&&page>0;
+    if(mode==="unread")return done&&page===0;
+    return mode==="all"||(mode==="ready")===done;
+  }
   async function library(){
     W.JMDoctor?.log("shelf","open");
     const bar=view("list","离线书架");
@@ -613,7 +641,7 @@
     search.setAttribute("aria-label","搜索离线书架");
     const mode=el("select");
     mode.setAttribute("aria-label","下载状态");
-    for(const [value,text] of [["all","全部"],["ready","可阅读"],["pending","未完成"]]){
+    for(const [value,text] of [["all","全部"],["ready","可阅读"],["started","有进度"],["unread","未读"],["pending","未完成"]]){
       const option=el("option",text);option.value=value;mode.append(option);
     }
     mode.value=shelfMode;
@@ -655,7 +683,13 @@
     list.before(recent,filters,feedback,actions);
     const rows=new Map(),keywords=new Map();
     // Keep chapters together in reading order even after IndexedDB sorts IDs as strings.
-    const newest=new Map();
+    const newest=new Map(),positions=new Map();
+    // A queued chapter has no final page count until the download finishes.
+    function pageOf(task){
+      if(task.state!=="done")return 0;
+      if(!positions.has(task.key))positions.set(task.key,progressPage(task));
+      return positions.get(task.key);
+    }
     for(const t of tasks.values()){
       newest.set(t.a,Math.max(newest.get(t.a)||0,t.created));
       keywords.set(t.key,normalize([t.title,t.label,t.a,t.c].join(" ")));
@@ -666,7 +700,7 @@
       const words=normalize(shelfQuery).split(/\s+/).filter(Boolean);
       const filtered=words.length>0||shelfMode!=="all";
       visible=order.map(k=>tasks.get(k)).filter(t=>t&&
-        (shelfMode==="all"||(shelfMode==="ready")===(t.state==="done"))&&
+        matchesMode(shelfMode,t,pageOf(t))&&
         words.every(word=>keywords.get(t.key).includes(word)));
       const shown=new Set(visible.map(t=>t.key));
       const completed=[...tasks.values()].filter(t=>t.state==="done").length;
@@ -693,7 +727,9 @@
         const state=t.state,complete=state==="done",stamp=[state,t.error,t.done,t.count,t.bytes].join(":");
         if(node.dataset.stamp===stamp)continue;
         node.dataset.stamp=stamp;
-        const description=status[state]+" · "+t.done+"/"+(t.count||"–")+" 页 · "+fmt(t.bytes)+(t.error?" · "+t.error:"");
+        const page=pageOf(t);
+        const progress=complete?(page?" · 读到第 "+page+" 页":" · 未读"):"";
+        const description=status[state]+" · "+t.done+"/"+(t.count||"–")+" 页 · "+fmt(t.bytes)+progress+(t.error?" · "+t.error:"");
         // Preserve the touched button and focus as individual pages arrive.
         if(node.dataset.state===state&&state==="run"){
           const p=node.querySelector("progress");p.max=t.count||1;p.value=t.done;
@@ -865,8 +901,16 @@
       if(n!==span){span=n;display(p,readable?fraction():restore)}
       modeLabel();
     }
+    // Resume only the spread that actually failed while offline. Clear the
+    // retry on navigation, manual retry or dismissal. Never jump back a page.
+    let pendingReconnect=false;
+    function reconnect(){
+      if(offline||!pendingReconnect||document.hidden||signal.aborted||W.navigator?.onLine===false)return;
+      display(p,restore);
+    }
     async function display(index,offset=0){
       if(signal.aborted||!Number.isSafeInteger(index)||index<0||index>=count)return;
+      pendingReconnect=false;
       const revision=++seq;
       const valid=()=>!signal.aborted&&revision===seq;
       record();
@@ -897,11 +941,15 @@
           if(!valid())return;
           W.JMDoctor?.failure(offline?"book":"read",e);pool.delete(i);
           if(!offline&&corrupt(e))discardCached(cacheKey(t,m,i));
-          box.replaceChildren(el("p",offline?"本地图片缺失或损坏，请返回书架修复缺页":explain(e)),btn("重试",()=>display(p,restore)));
+          if(!offline&&(e.message==="offline"||W.navigator?.onLine===false))pendingReconnect=true;
+          const reason=offline?"本地图片缺失或损坏，请返回书架修复缺页":
+            pendingReconnect?"网络已断开，联网后自动重试":explain(e);
+          box.replaceChildren(el("p",reason),btn("重试",()=>display(p,restore)));
           if(!offline)box.append(btn("切换图片线路",swap));
         }
       }));
-      if(!valid()||!results.every(Boolean))return;
+      if(!valid())return;
+      if(!results.every(Boolean)){reconnect();return}
       book.scrollTop=book.scrollHeight*offset;readable=true;record();
       if(tasks.get(t.key)?.state==="done"&&lastRead()!==t.key){
         try{localStorage.setItem(lastKey(),t.key)}catch{}
@@ -923,10 +971,12 @@
     let timer;
     book.onscroll=()=>{clearTimeout(timer);timer=setTimeout(record,180)};
     W.addEventListener("resize",resize);W.addEventListener("keydown",key);W.addEventListener("volumeKeyPressed",vol);
-    const onVisibility=()=>{if(document.hidden)record()};
+    const onVisibility=()=>{if(document.hidden)record();else reconnect()};
+    if(!offline)W.addEventListener("online",reconnect);
     document.addEventListener("visibilitychange",onVisibility);
     W.addEventListener("pagehide",record);
     dispose=()=>{clearTimeout(timer);record();ctl.abort();free();pool.clear();exitFull();
+      W.removeEventListener("online",reconnect);
       document.removeEventListener("visibilitychange",onVisibility);
       W.removeEventListener("resize",resize);W.removeEventListener("keydown",key);W.removeEventListener("volumeKeyPressed",vol);W.removeEventListener("pagehide",record)};
     modeLabel();display(p,restore);
