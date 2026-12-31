@@ -684,8 +684,13 @@
     const rows=new Map(),keywords=new Map();
     // Keep chapters together in reading order even after IndexedDB sorts IDs as strings.
     const newest=new Map(),positions=new Map();
+    // A queued chapter has no final page count until the download finishes.
+    function pageOf(task){
+      if(task.state!=="done")return 0;
+      if(!positions.has(task.key))positions.set(task.key,progressPage(task));
+      return positions.get(task.key);
+    }
     for(const t of tasks.values()){
-      positions.set(t.key,progressPage(t));
       newest.set(t.a,Math.max(newest.get(t.a)||0,t.created));
       keywords.set(t.key,normalize([t.title,t.label,t.a,t.c].join(" ")));
     }
@@ -695,7 +700,7 @@
       const words=normalize(shelfQuery).split(/\s+/).filter(Boolean);
       const filtered=words.length>0||shelfMode!=="all";
       visible=order.map(k=>tasks.get(k)).filter(t=>t&&
-        matchesMode(shelfMode,t,positions.get(k))&&
+        matchesMode(shelfMode,t,pageOf(t))&&
         words.every(word=>keywords.get(t.key).includes(word)));
       const shown=new Set(visible.map(t=>t.key));
       const completed=[...tasks.values()].filter(t=>t.state==="done").length;
@@ -722,7 +727,7 @@
         const state=t.state,complete=state==="done",stamp=[state,t.error,t.done,t.count,t.bytes].join(":");
         if(node.dataset.stamp===stamp)continue;
         node.dataset.stamp=stamp;
-        const page=positions.get(k);
+        const page=pageOf(t);
         const progress=complete?(page?" · 读到第 "+page+" 页":" · 未读"):"";
         const description=status[state]+" · "+t.done+"/"+(t.count||"–")+" 页 · "+fmt(t.bytes)+progress+(t.error?" · "+t.error:"");
         // Preserve the touched button and focus as individual pages arrive.
