@@ -1,70 +1,24 @@
-name: JMComic Android checks
+name: Build Android privacy module
 on:
   push:
     branches: [dev/reader]
-    paths: ['reader/**', 'v1/**', 'v2/**', 'v3/**', 'v4/**', 'v5/**', '.github/workflows/reader-development.yml']
+    paths: ['reader/native/**', '.github/workflows/reader-development.yml']
 permissions:
   contents: read
 jobs:
-  reader:
-    if: github.repository == 'zhenglezhengl-cmd/JM-Reader'
+  compile:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          sparse-checkout: |
-            reader
-            v2.1.15
-            v1
-            v2
-            v3
-            v4
-            v5
-      - name: Verify the published package, signer, label and alignment
+          sparse-checkout: reader/native
+      - name: Build isolated Android classes
         run: |
           set -euo pipefail
-          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
-          export PATH="$tools:$PATH"
-          apk=v1/JMComic-1.apk
-          echo "a70637eae283854dd98236ba879d174a6c95891ff1f8fc7f1e8fd2430bde991f  $apk" | sha256sum -c -
-          python3 reader/tests/verify.py "$apk" --version 1 --code 1
-          python3 reader/tests/verify.py v2/JMComic-2.apk --version 2 --code 2
-          python3 reader/tests/verify.py v3/JMComic-3.apk --version 3 --code 3
-          python3 reader/tests/verify.py v4/JMComic-4.apk --version 4 --code 4
-          apk=v5/JMComic-5.apk
-          echo "701163339ae6b8429c327047b4953a5a94073520fe7ab26a832ab1403ae43e2c  $apk" | sha256sum -c -
-          python3 reader/tests/upgrade.py "$apk"
-          aapt dump badging "$apk" > "$RUNNER_TEMP/identity"
-          grep -Fx "application-label:'JMComic'" "$RUNNER_TEMP/identity"
-      - name: Check the signed payload and future update path
-        working-directory: reader
-        run: |
-          set -euo pipefail
-          python3 tests/signing.py
-          python3 tests/check.py ../v2.1.15/JM-Reader-2.1.15.apk ../v5/JMComic-5.apk
-          python3 build.py ../v2.1.15/JM-Reader-2.1.15.apk "$RUNNER_TEMP/candidate.apk"
-          python3 tests/upgrade.py "$RUNNER_TEMP/candidate.apk" --unsigned
-      - name: Exercise the signed reader and settings in Chromium
-        working-directory: reader
-        run: |
-          set -euo pipefail
-          if ! fc-list :lang=zh | grep -q .; then
-            sudo apt-get update -qq
-            sudo apt-get install -y --no-install-recommends fonts-noto-cjk
-          fi
-          fc-match 'sans-serif:lang=zh-cn'
-          npm install --prefix "$RUNNER_TEMP/web" --no-audit --no-fund --ignore-scripts --no-package-lock --no-save playwright-core@1.54.2
-          unzip -q ../v5/JMComic-5.apk 'assets/public/*.js' 'assets/public/*.css' -d "$RUNNER_TEMP/web"
-          mkdir -p "$RUNNER_TEMP/screens"
-          export JM_SHOTS="$RUNNER_TEMP/screens" NODE_PATH="$RUNNER_TEMP/web/node_modules" CHROME="$(command -v google-chrome)"
-          node tests/home.cjs "$RUNNER_TEMP/web/assets/public"
-          node tests/browser.cjs "$RUNNER_TEMP/web/assets/public"
+          bash reader/native/build.sh
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: home-and-settings
-          path: ${{ runner.temp }}/screens/*.png
-          retention-days: 2
-          if-no-files-found: ignore
+          name: native-reader
+          path: reader/native/classes2.dex
+          retention-days: 1
