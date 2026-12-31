@@ -3,7 +3,7 @@
   "use strict";
   const W=window,D=W.document;
   const choices={
-    turn:["翻页方式",["左右滑动","上下滑动","仿真翻页"]],
+    turn:["翻页方式",["左右滑动","上下滑动","仿真翻页","连续滚动"]],
     dim:["阅读亮度",["100%","85%","70%","55%","40%"]],
     night:["夜间护眼",["关闭","暖色","低亮暖色"]],
     hide:["自动隐藏工具栏",["关闭","5 秒","10 秒"]],
@@ -85,7 +85,7 @@
     },[]);
     return h("details",{className:"jr-preferences"},
       h("summary",null,"阅读与外观"),h("div",{ref,className:"jr-fields"}),
-      h(W.JMStudio.Colors,{R}),h("p",null,"在线和离线共用统一阅读设置。经典阅读保留原来的连续滚动。"+help),notice&&h("p",{role:"alert"},notice));
+      h(W.JMStudio.Colors,{R}),h("p",null,"选择「连续滚动」可上下连读整话，滑到底后可继续上滑进入下一话。"+help),notice&&h("p",{role:"alert"},notice));
   }
   function element(tag,text,cls){
     const node=D.createElement(tag);if(cls)node.className=cls;
@@ -118,7 +118,7 @@
     D.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
     return "已请求下载，请在下载列表确认";
   }
-  function attach({root,book,bar,step,ready,toggle,visible,hide,classic,canTurn}){
+  function attach({root,book,bar,step,ready,toggle,visible,hide,classic,canTurn,changeMode,relayout,nextOnPull}){
     let closed=false,sheet=null,zoom=1,gesture=null,hold,clickTimer,auto,lastTap,suppress=0;
     let curl=null;
     const canFold=d=>zoom===1&&ready()&&canTurn(d)&&value("turn")===2&&
@@ -164,7 +164,10 @@
     }
     function settings(){
       const box=panel("阅读设置"),options=element("div","","jr-fields"),note=element("p",help);
-      fields(options,ok=>{note.textContent=ok?help:"无法保存本机设置";light()},false);
+      fields(options,(ok,key)=>{
+        note.textContent=!ok?"无法保存本机设置":value("turn")===3?"上下滚动连读，滑到底后再次上滑可进入下一话。"+help:help;
+        light();if(ok&&key==="turn")changeMode?.();
+      },false);
       box.append(options,note);
       if(classic){
         const legacy=button("切换经典阅读",()=>{close();classic()});
@@ -173,7 +176,7 @@
     }
     const open=button("阅读设置",settings);open.className="jr-open";bar.append(open);
     function inspect(cell){
-      if(!ready()||!cell||!book.contains(cell))return;
+      if(!ready()||!cell||!book.contains(cell)||!cell.querySelector("canvas,img"))return;
       const box=panel("查看原图"),msg=element("p","可滚动查看原始尺寸，仅保存有权保存的图片。");
       const view=element("div","","jr-original"),canvas=cell.querySelector("canvas");
       if(canvas){
@@ -195,10 +198,10 @@
       zoom=clamp(target,1,3);
       book.style.setProperty("--jr-width",zoom*100+"%");
       book.classList.toggle("jr-zoom",zoom>1);
-      book.scrollLeft=ox*ratio-dx;book.scrollTop=oy*ratio-dy;
+      relayout?.(zoom);book.scrollLeft=ox*ratio-dx;book.scrollTop=oy*ratio-dy;
     }
-    function reset(){
-      if(!curl?.committed)stopFold();close();
+    function reset(keepSheet=false){
+      if(!curl?.committed)stopFold();if(!keepSheet)close();
       clearTimeout(hold);clearTimeout(clickTimer);gesture=lastTap=null;
       zoom=1;book.style.removeProperty("--jr-width");book.classList.remove("jr-zoom");book.scrollLeft=0;
     }
@@ -252,6 +255,10 @@
       if(g.pinch){suppress=Date.now()+400;return}
       const a=e.changedTouches[0],dx=g.x-a.clientX,dy=g.y-a.clientY;
       if(zoom>1||Math.hypot(dx,dy)<12||e.defaultPrevented){stopFold();return}
+      if(value("turn")===3){
+        if(g.end&&dy>75&&Math.abs(dx)*1.6<dy&&ready()){suppress=Date.now()+450;nextOnPull?.()}
+        return;
+      }
       const vertical=value("turn")===1;
       if(vertical&&!(dy>0?g.end:g.top))return;
       const d=vertical?dy:dx;

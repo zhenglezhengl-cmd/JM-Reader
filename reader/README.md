@@ -1,4 +1,8 @@
-# JMComic · 版本 7
+# JMComic · 版本 8
+
+在统一阅读的「阅读设置 → 翻页方式」里选择「连续滚动」。在线与已下载漫画都能上下连读整话，滚动到底后可再次上滑进入可读的下一话。页码滑块、目录、缩放和原有分页方式继续可用。阅读进度记录页码与页内位置。屏幕附近保留有限数量的图片，跳页时释放旧画布，当前页复用校验阶段解码的图片。
+
+「个人中心 → 最近阅读」按天列出最近打开的 80 部漫画，每部保留最近章节。支持按书名、章节和编号搜索，已下载章节可在本机续读。此列表按账号和访客身份分开保存在本机，不参与备份。可暂停记录、移除单部或确认清空列表，均保留页码、下载及原有阅读记录。
 
 在个人中心打开「收藏更新 → 应用内更新提醒」。按账号和作品逐步建立基准，首次不提醒。之后检查收藏列表和章节目录，显示新增未读章节。支持手动检查、进入章节及标为已读。应用在前台且网络可用时自动检查，阅读中和省流量时暂停自动检查。退出应用后没有系统推送。提醒记录留在本机，不随备份迁移。
 
@@ -20,7 +24,7 @@
 
 首页默认显示六个快捷分类，分类下方直接显示书目。离线书架、下载管理、关注作者、黑名单在个人中心和设置内。分类和书目共用连续背景。
 
-独立 Android 应用，桌面名称为 JMComic。源自 2.2.3 开发分支，包名为 `app.local.jmreader.glass`，可直接覆盖 JMComic 版本 1 至 6，与 2.2.x 系列独立安装。只在个人中心的「设置 → 内容筛选」显示 NTR 和 AI 开关。应用保留原来的筛选逻辑，使用独立的本机存储。玻璃界面包含浅色、深色和降低透明度样式。阅读图片不加滤镜。
+独立 Android 应用，桌面名称为 JMComic。源自 2.2.3 开发分支，包名为 `app.local.jmreader.glass`，可直接覆盖 JMComic 版本 1 至 7，与 2.2.x 系列独立安装。只在个人中心的「设置 → 内容筛选」显示 NTR 和 AI 开关。应用保留原来的筛选逻辑，使用独立的本机存储。玻璃界面包含浅色、深色和降低透明度样式。阅读图片不加滤镜。
 
 ## 构建与验证
 
@@ -39,7 +43,8 @@ python3 tests/verify.py ../v3/JMComic-3.apk --version 3 --code 3
 python3 tests/verify.py ../v4/JMComic-4.apk --version 4 --code 4
 python3 tests/verify.py ../v5/JMComic-5.apk --version 5 --code 5
 python3 tests/verify.py ../v6/JMComic-6.apk --version 6 --code 6
-python3 tests/upgrade.py ../v7/JMComic-7.apk
+python3 tests/verify.py ../v7/JMComic-7.apk --version 7 --code 7
+python3 tests/upgrade.py ../v8/JMComic-8.apk
 ```
 
 保留原始 classes.dex 和启动组件。新增的 classes2.dex 由 native 目录中的两个 Java 文件构建，未增加系统权限。使用 Android SDK 35 和 Build Tools 35.0.0 运行 `bash native/build.sh`，校验值固定于 privacy.py。tests/device.sh 仅在 GitHub 的一次性 Android 模拟器执行，测试签名覆盖安装和离线测试界面的锁屏流程。
@@ -56,7 +61,7 @@ node tests/browser.cjs "$work/web/assets/public"
 
 ## 保持更新兼容
 
-正式版只使用固定包名和版本 1 的签名。后续使用递增整数版本，例如 `8`、`9`，同步调整版本名、版本码、设置页、诊断报告、更新逻辑及缓存名。标签格式为 `v8`，对应附件 `JMComic-8.apk`。应用从 GitHub Latest 和 `main/update/jmcomic.json` 检查整数版本，忽略旧系列。模拟更新不代表真机已验证。
+正式版只使用固定包名和版本 1 的签名。后续使用递增整数版本，例如 `9`、`10`，同步调整版本名、版本码、设置页、诊断报告、更新逻辑及缓存名。标签格式为 `v9`，对应附件 `JMComic-9.apk`。应用从 GitHub Latest 和 `main/update/jmcomic.json` 检查整数版本，忽略旧系列。模拟更新不代表真机已验证。
 
 在可信的本机执行 `python3 sign_release.py "$JM_KEYSTORE_PATH" "$NEW_OUTPUT_DIRECTORY"`。密钥和密码不得存入仓库或构建日志。发布前用 Android SDK 校验签名、对齐、应用标识及版本。测试用的 `--preview` 使用其他包名，不能升级正式版。
 

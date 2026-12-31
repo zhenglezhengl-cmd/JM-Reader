@@ -32,7 +32,7 @@ def reader(k,s):
         s=one(s,'className:"w-full relative mt-[-2px]",style:{paddingTop:b','"data-jm-index":e.index,"data-jm-chapter":s,"data-jm-ready":p&&o?"1":"0",className:"w-full relative mt-[-2px]",style:{paddingTop:b')
         s=one(s,'const et=(0,u.useCallback)', 'window.JMBooks.usePosition(u,re,ae,$,ne,E,Ce,Ne,ke,Ae),0;const et=(0,u.useCallback)')
         s=one(s,'window.JMBooks.usePosition(u,re,ae,$,ne,E,Ce,Ne,ke,Ae),0;', '''const jmUI=window.JMBooks.useUnified(u,X,re,ae,$,ne,e,$e);
-        window.JMBooks.usePosition(u,re,ae,$,jmUI.active?[]:ne,E,Ce,Ne,ke,Ae);''')
+        window.JMBooks.usePosition(u,re,ae,$,jmUI.active?[]:ne,E,Ce,Ne,ke,Ae,X);''')
         s=one(s,'return(0,D.jsxs)(D.Fragment,{children:[(ee||Ke)', 'if(jmUI.active)return null;return(0,D.jsxs)(D.Fragment,{children:[(ee||Ke)')
         s=one(s,'onClick:()=>window.JMBooks.online(X,re,ae,$),children:"增强阅读"','onClick:jmUI.open,children:"统一阅读"')
         s=span(s,'if(!n)return;const i=Math.max(0,t.startIndex-1)', '}),[t,e,n,s])}(ne,Re,window.JMBooks.preloads()*2,Oe)', 'return window.JMBooks.warm(e,t,n)')

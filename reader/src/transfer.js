@@ -10,7 +10,7 @@
   const owner=()=>W.JMBooks.backupOwner();
   const lists="jm.lists.v1",filters="jm.discovery.v1";
   const options=new Map(Object.entries({
-    "jm.reading.turn":3,"jm.reading.dim":5,"jm.reading.night":3,"jm.reading.hide":3,
+    "jm.reading.turn":4,"jm.reading.dim":5,"jm.reading.night":3,"jm.reading.hide":3,
     "jm.reading.preload":4,"jm.reading.tone":4,"jm.reading.glass":3,"jm.reading.autoLine":2,"jm.reading.engine":2,"jm.dual":2
   }));
   function category(key,uid){

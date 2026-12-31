@@ -49,7 +49,7 @@ function ordinary(vertical=false,swiper={activeIndex:0,slideTo(n){this.activeInd
  books.savePos(key,2,.45);
  let watch,top=-120,writes=0,blocked=false;
  const save=ctx.localStorage.setItem;
- ctx.localStorage.setItem=(k,v)=>{if(blocked)throw Error('quota');writes++;save(k,v)};
+ ctx.localStorage.setItem=(k,v)=>{if(blocked)throw Error('quota');if(k==="jm.pos."+key)writes++;save(k,v)};
  const page={dataset:{jmIndex:'2',jmChapter:'13',jmReady:'0'},
    querySelector:()=>({naturalWidth:page.dataset.jmReady==='1'?480:0}),
    getBoundingClientRect:()=>({top,height:600,bottom:top+600})};

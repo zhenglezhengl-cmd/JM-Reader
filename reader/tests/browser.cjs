@@ -44,6 +44,67 @@ const root=process.argv[2],read=f=>fs.readFileSync(path.join(root,f),"utf8");
  }
  try{
    await boot();
+   // Run the foreground app code without external images or a real account.
+   await page.evaluate(()=>{
+     const decode=HTMLImageElement.prototype.decode;
+     window.decodes=0;
+     HTMLImageElement.prototype.decode=function(){if(this.src.startsWith("blob:"))decodes++;return decode.call(this)};
+     localStorage.setItem("jm.reading.preload","1");
+     window.openLong=()=>{
+       const id="356860",story=data(id);
+       story.images=Array.from({length:35},(_,i)=>({page:i+1,image:"https://images.example.org/media/photos/"+id+"/"+(i+1)+".webp"}));
+       JMBooks.online({id,name:"远山日记"},id,id,story);
+     };
+     openLong();
+   });
+   await page.locator(".jb-page canvas").first().waitFor({timeout:5500});
+   assert.equal(await page.evaluate(()=>decodes),1);
+   console.log("PASS Browser: the newly fetched visible page is decoded only once");
+   await click("阅读设置");await page.locator('.jr-sheet select[aria-label="翻页方式"]').selectOption("3");
+   await click("完成");
+   const loadedPage=i=>page.locator('.jf-pages [data-index="'+i+'"][data-state="ready"] canvas').first().waitFor({timeout:5400});
+   await loadedPage(0);
+   await page.locator('.jf-scroll').evaluate(b=>b.scrollTop=1510);
+   await loadedPage(1);
+   await page.locator('.jf-scroll').evaluate(b=>b.scrollTop=1990);
+   await page.waitForFunction(()=>document.querySelector(".jb-foot input").value==="2",null,{timeout:3500});
+   await page.waitForTimeout(270);
+   const lastFraction=await page.evaluate(()=>JMBooks.readPos("42/356860/356860").f);
+   assert(lastFraction>.08&&lastFraction<.25);
+   await click("关闭");await page.evaluate(()=>openLong());await loadedPage(1);
+   await page.waitForTimeout(240);
+   const anchor=()=>page.evaluate(()=>{const b=document.querySelector(".jf-scroll"),c=b.querySelector('[data-index="1"]');return (b.scrollTop-c.offsetTop)/c.offsetHeight});
+   assert(Math.abs(await anchor()-lastFraction)<.015);
+   console.log("PASS Browser: continuous scroll saves and restores the exact chapter page and offset");
+   await page.setViewportSize({width:430,height:800});await page.waitForTimeout(170);
+   assert(Math.abs(await anchor()-lastFraction)<.015);
+   await page.setViewportSize({width:390,height:800});
+   await page.evaluate(()=>{const s=document.querySelector(".jb-foot input");for(const p of [28,12,20,9,32]){s.value=p;s.dispatchEvent(new Event("change"))}});
+   await loadedPage(31);assert((await page.locator(".jf-pages canvas").count())<=3);
+   assert.equal(await page.locator(".jb-foot input").inputValue(),"32");
+   await click("关闭");assert.equal(await page.locator(".jf-pages").count(),0);
+   console.log("PASS Browser: resize and rapid slider jumps retain the active page and evict stale canvases");
+   await page.evaluate(()=>{
+     const R=req(9950),dom=req(17119),root=dom.createRoot(document.getElementById("root"));
+     const Link=({to,children,state,onClick,...attrs})=>R.createElement("a",{href:to,...attrs,onClick:e=>{onClick(e);e.preventDefault();window.historyTarget=state.jmRecent}},children);
+     dom.flushSync(()=>root.render(R.createElement(JMRecent.Panel,{R,Link})));
+   });
+   await page.locator(".jr-recent summary").click({timeout:3500});
+   await visible("远山日记");await visible("第 32 / 35 页");
+   const recentSearch=page.getByRole("searchbox",{name:"搜索最近阅读"});
+   await recentSearch.fill("没有的作品");await visible("没有匹配的阅读记录");
+   await recentSearch.fill("356860");
+   await page.getByRole("link",{name:"继续阅读 远山日记"}).click({timeout:3500});
+   assert.equal(await page.evaluate(()=>historyTarget),"356860/356860");
+   await page.getByRole("switch",{name:"记录最近阅读"}).click({timeout:3000});
+   await page.evaluate(()=>JMRecent.visit({a:"76",c:"78",key:"42/76/78",title:"暂停记录"},0,8));
+   assert.equal(await page.evaluate(()=>JMRecent.matches("42","76","78")),false);
+   await click("清空列表");await click("取消");await visible("远山日记");
+   await click("清空列表");await click("确认清空最近阅读");await visible("暂无最近阅读");
+   assert.equal(await page.evaluate(()=>JMBooks.readPos("42/356860/356860").p),31);
+   await page.evaluate(()=>{for(const k of ["jm.timeline.1.42","jm.reading.preload","jm.reading.turn"])localStorage.removeItem(k)});
+   console.log("PASS Browser: local timeline search, link, pause, cancel and clear preserve page positions");
+   await boot();
    // The same React hook that replaces the stock online route when its data is ready.
    await page.evaluate(()=>{
      const R=req(9950),dom=req(17119),root=dom.createRoot(document.getElementById('root'));
@@ -560,7 +621,7 @@ const root=process.argv[2],read=f=>fs.readFileSync(path.join(root,f),"utf8");
    const apk=v=>"https://github.com/"+repo+"/releases/download/v"+v+"/JMComic-"+v+".apk";
    const latest="https://api.github.com/repos/"+repo+"/releases/latest";
    const manifest="https://raw.githubusercontent.com/"+repo+"/main/update/jmcomic.json";
-   let limited=false,version="8";
+   let limited=false,version="9";
    async function updateRoute(route){
      const url=route.request().url();requests.push(url);
      const limit=limited&&url===latest;
@@ -580,18 +641,18 @@ const root=process.argv[2],read=f=>fs.readFileSync(path.join(root,f),"utf8");
      dom.flushSync(()=>root.render(R.createElement(Screen)));
    });
    const downloadLink=page.getByRole("link",{name:"下载正式版 APK",exact:true});
-   await click("检查更新");await visible("可更新至 8");
-   assert.equal(await downloadLink.getAttribute("href"),apk("8"));
-   limited=true;version="7";
+   await click("检查更新");await visible("可更新至 9");
+   assert.equal(await downloadLink.getAttribute("href"),apk("9"));
+   limited=true;version="8";
    await click("检查更新");await visible("备用清单较旧");
-   assert.equal(await downloadLink.getAttribute("href"),apk("8"));
+   assert.equal(await downloadLink.getAttribute("href"),apk("9"));
    assert.deepEqual(requests,[latest,latest,manifest]);
    console.log("PASS Browser: an out-of-date fallback cannot remove the confirmed APK button");
    await page.context().setOffline(true);
    await click("检查更新");await visible("恢复后自动重试");
-   assert.equal(await downloadLink.getAttribute("href"),apk("8"));assert.equal(requests.length,3);
-   version="9";await page.context().setOffline(false);await visible("可更新至 9");
-   assert.equal(await downloadLink.getAttribute("href"),apk("9"));
+   assert.equal(await downloadLink.getAttribute("href"),apk("9"));assert.equal(requests.length,3);
+   version="10";await page.context().setOffline(false);await visible("可更新至 10");
+   assert.equal(await downloadLink.getAttribute("href"),apk("10"));
    assert.deepEqual(requests,[latest,latest,manifest,manifest]);assert.deepEqual(errors,[]);
    console.log("PASS Browser: reconnect refreshes the APK button once without hitting the rate-limited API");
    // Simulate a failed local read while writes would still succeed.
