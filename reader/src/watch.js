@@ -169,17 +169,19 @@
       ...b,unread,opened:ahead?[...opened,id].slice(-256):opened}}});
   }
   // Land on the normal details route first so entitlement and chapter membership
-  // come from the current catalogue. Only the explicit reminder click may redirect.
+  // come from the current catalogue. Only an explicit reminder or recent-title click may redirect.
   function useTarget(R,location,navigate,album,chapter,book){
     const handled=R.useRef(null);
     R.useEffect(()=>{
-      const key=location.state?.jmUpdate;
-      if(!key||key!==album+"/"+chapter||handled.current===location||!same(current)||!current.data.on||
-        !current.data.books[album]?.unread.some(c=>c.id===chapter)||String(book?.id)!==album||
-        book.purchased==null||!Array.isArray(book.series)||W.JMPlus.hidden(book))return;
+      const key=album+"/"+chapter;
+      const fromRecent=location.state?.jmRecent===key&&W.JMRecent.matches(W.JMBooks.backupOwner(),album,chapter);
+      const fromAlert=location.state?.jmUpdate===key&&same(current)&&current.data.on&&
+        current.data.books[album]?.unread.some(c=>c.id===chapter);
+      if(!(fromRecent||fromAlert)||handled.current===location||String(book?.id)!==album||
+        book.purchased==null||W.JMPlus.hidden(book))return;
       const row=W.JMBooks.chapters(book,album).find(c=>c.c===chapter);
       if(!row)return;
-      const index=book.series.findIndex(c=>String(c?.id)===chapter);
+      const index=book.series?.length?book.series.findIndex(c=>String(c?.id)===chapter):0;
       if(index<0)return;
       handled.current=location;
       navigate("/comic/detail/read?id="+album+"&readId="+chapter+"&episode="+Math.floor(index/10)+"&subEpisode="+row.sort,{replace:true});

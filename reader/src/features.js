@@ -274,6 +274,7 @@
         heading("books","我的书架"),
         h("button",{type:"button",className:"jb-entry",onClick:()=>window.JMBooks.library()},"离线书架 · 下载管理"),
         !filters&&Link&&h(Link,{to:"/member?page=settings",className:"jr-link"},"阅读、外观与隐私设置")),
+      !compact&&h(window.JMRecent.Panel,{R,Link}),
       !compact&&h(window.JMWatch.Panel,{R,Link}),
       !compact&&heading("profile","关注与屏蔽"),h(Lists,{R,Link}),
       !compact&&filters&&heading("style","阅读与首页"),

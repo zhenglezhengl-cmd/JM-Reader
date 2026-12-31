@@ -210,14 +210,14 @@ async function suite(){
     const start=h.now();await h.wait(x.p.testImages());assert.ok(h.now()-start<=6800);
     assert.equal(x.current(),'1');assert.match(x.p.state().imageText,/保留/);await h.wait(h.request());
   });
-  const versionData=(v='8')=>{
+  const versionData=(v='9')=>{
     const name='JMComic-'+v+'.apk';
     return {tag_name:'v'+v,draft:false,prerelease:false,assets:[{name,state:'uploaded',size:5300000,
       browser_download_url:'https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v'+v+'/'+name}]}
   };
   await test('GitHub 正式版按数字比较，拒绝草稿、测试版、降级和异站附件',async()=>{
     const h=simulate();await h.boot();const {p}=services(h);
-    assert.equal(p.release(versionData('7')),null);assert.equal(p.release(versionData('6')),null);assert.equal(p.release(versionData('5')),null);assert.equal(p.release(versionData('4')),null);assert.equal(p.release(versionData('3')),null);assert.equal(p.release(versionData('2')),null);assert.equal(p.release(versionData('1')),null);assert.throws(()=>p.release(versionData('2.2.2')));assert.throws(()=>p.release(versionData('01')));
+    assert.equal(p.release(versionData('8')),null);assert.equal(p.release(versionData('7')),null);assert.equal(p.release(versionData('6')),null);assert.equal(p.release(versionData('5')),null);assert.equal(p.release(versionData('4')),null);assert.equal(p.release(versionData('3')),null);assert.equal(p.release(versionData('2')),null);assert.equal(p.release(versionData('1')),null);assert.throws(()=>p.release(versionData('2.2.2')));assert.throws(()=>p.release(versionData('01')));
     assert.equal(p.release(versionData('10')).version,'10');
     for(const flag of ['draft','prerelease'])assert.throws(()=>p.release({...versionData(),[flag]:true}));
     const data=versionData();data.assets[0].browser_download_url='https://bad.example.org/';assert.throws(()=>p.release(data));

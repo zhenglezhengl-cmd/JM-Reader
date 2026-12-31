@@ -9,7 +9,7 @@ tmp=$(mktemp -d)
 export ANDROID_AVD_HOME="$tmp/avd"
 mkdir -p "$ANDROID_AVD_HOME"
 # An unresponsive runner must fail its check, never silently skip the install.
-test -s v6/JMComic-6.apk && test -s v7/JMComic-7.apk || { echo "Missing signed release"; exit 1; }
+test -s v7/JMComic-7.apk && test -s v8/JMComic-8.apk || { echo "Missing signed release"; exit 1; }
 run_adb(){ timeout -k 5s 45s "$ANDROID_HOME/platform-tools/adb" "$@"; }
 trap 'timeout -k 3s 10s adb emu kill >/dev/null 2>&1 || :; tail -8 "$tmp/emu.log" || :' EXIT
 sudo chmod g+rw /dev/kvm
@@ -41,19 +41,19 @@ expect(){
  run_adb shell uiautomator dump /sdcard/view.xml >/dev/null && run_adb shell cat /sdcard/view.xml | grep -oE 'text="[^"]{1,80}"' | head -20 || :
  exit 1
 }
-echo "Checking the signed 6 to 7 upgrade"
-run_adb install v6/JMComic-6.apk
+echo "Checking the signed 7 to 8 upgrade"
+run_adb install v7/JMComic-7.apk
 start
 sleep 3
 expect MainActivity
-run_adb install -r v7/JMComic-7.apk
-run_adb shell dumpsys package "$app" | grep 'versionCode=7 '
+run_adb install -r v8/JMComic-8.apk
+run_adb shell dumpsys package "$app" | grep 'versionCode=8 '
 start
 sleep 5
 expect MainActivity
 run_adb logcat -b crash -d > "$tmp/crashes"
 if grep -F "$app" "$tmp/crashes"; then exit 1; fi
-echo 'PASS Android signed upgrade 6 -> 7'
+echo 'PASS Android signed upgrade 7 -> 8'
 run_adb uninstall "$app"
 echo "Checking native lock transitions"
 # Use the same native modules, replacing only the WebView entry with a local test.
