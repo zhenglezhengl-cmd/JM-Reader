@@ -44,6 +44,100 @@ const root=process.argv[2],read=f=>fs.readFileSync(path.join(root,f),"utf8");
  }
  try{
    await boot();
+   // The same React hook that replaces the stock online route when its data is ready.
+   await page.evaluate(()=>{
+     const R=req(9950),dom=req(17119),root=dom.createRoot(document.getElementById('root'));
+     const album={id:"356890",name:"Route",series:[{id:"356891",sort:1},{id:"356892",sort:2}]};
+     const story=data("356891"),original=window.fetch;
+     window.misses=0;window.routes=0;window.ignored=0;
+     localStorage.setItem("jm.reading.preload","1");
+     for(const page of story.images)page.image=page.image.replace("images.","failed.");
+     JMNet.imageOrigin=async key=>{routes++;return "https://images.example.org"};
+     window.fetch=(url,opts)=>{
+       if(String(url).startsWith("https://failed.example.org/")){
+         misses++;return Promise.resolve(new Response("",{status:503}));
+       }
+       if(String(url).includes("/356893/001.webp")){
+         window.waiting=true;
+         return new Promise((_,reject)=>opts.signal.addEventListener("abort",()=>{ignored++;reject(new Error("cancelled"))}));
+       }
+       if(String(url).includes("/356894/"))return Promise.resolve(new Response("",{status:403}));
+       return original(url,opts);
+     };
+     JMBooks.bind({hostReady:true,logined:true,memberInfo:{uid:42},setting:{app_shunts:[{key:"1"},{key:"2"}]}},service,()=>"comic_read",req(63751).wR);
+     function Fixture(){
+       const ui=JMBooks.useUnified(R,album,album.id,story.id,story,story.images,()=>{},true);
+       return ui.active?null:R.createElement("button",{onClick:ui.open},"统一阅读");
+     }
+     dom.flushSync(()=>root.render(R.createElement(Fixture)));
+     window.stopRoute=()=>root.unmount();
+   });
+   const canvasReady=()=>page.locator(".jb-page canvas").first().waitFor({timeout:6200});
+   await canvasReady();
+   assert.equal(await page.locator('select[aria-label="切换在线章节"]').inputValue(),"356891");
+   await click("下一页");await canvasReady();
+   assert.deepEqual(await page.evaluate(()=>[misses,routes]),[1,1]);
+   console.log("PASS Browser: unified online route starts automatically and promotes a decoded fallback within this chapter");
+   await click("阅读设置");await click("切换经典阅读");await visible("统一阅读");
+   assert.equal(await page.locator(".jb-reader").count(),0);
+   await click("统一阅读");await canvasReady();
+   await page.locator('select[aria-label="切换在线章节"]').selectOption("356892");
+   await page.waitForFunction(()=>document.querySelector('.jb-toc select')?.value==="356892",null,{timeout:4500});
+   await canvasReady();await page.evaluate(()=>stopRoute());
+   assert.equal(await page.locator(".jb-reader").count(),0);
+   console.log("PASS Browser: switch to classic and back, change chapter, clean up on unmount");
+   await page.evaluate(()=>JMBooks.online({id:"356893",name:"Skip"},"356893","356893",data("356893")));
+   await page.waitForFunction(()=>window.waiting,null,{timeout:3500});
+   await click("下一页");await canvasReady();
+   assert.equal(await page.evaluate(()=>ignored),1);
+   assert.equal(await page.locator(".jb-page img").first().getAttribute("alt"),"第 2 页");
+   await click("关闭");
+   console.log("PASS Browser: a skipped in-flight page is aborted without replacing the new page");
+   const used=await page.evaluate(()=>routes);
+   await page.evaluate(()=>JMBooks.online({id:"356894",name:"Denied"},"356894","356894",data("356894")));
+   await visible("重试");assert.equal(await page.evaluate(()=>routes),used);await click("关闭");
+   await page.evaluate(()=>{
+     const story=data("356895");
+     story.images[0].image=story.images[0].image.replace("images.","failed.")+"?t=fixture";
+     JMBooks.online({id:"356895",name:"Query"},"356895","356895",story);
+   });
+   await visible("重试");assert.equal(await page.evaluate(()=>routes),used);await click("关闭");
+   await page.evaluate(()=>localStorage.removeItem("jm.reading.preload"));
+   console.log("PASS Browser: neither forbidden responses nor image query strings trigger alternate routing");
+   await boot();
+   await page.evaluate(()=>{
+     const R=req(9950),dom=req(17119),h=R.createElement,root=dom.createRoot(document.getElementById("root"));
+     localStorage.setItem("memberInfo",JSON.stringify({uid:42}));
+     localStorage.setItem("jwttoken",JSON.stringify("fixture-login"));
+     window.fixtureBook={id:"356875",name:"追更测试",purchased:"",series:[{id:"356876",sort:1}]};
+     window.destination=null;
+     const mock={async fetchGet(url,params,ok){
+       ok({code:200,data:url.endsWith("API_FAVORITE_LIST")?{list:[{id:fixtureBook.id}],total:1}:fixtureBook});
+     }};
+     const Link=({to,children,state})=>h("a",{href:to,onClick:e=>{e.preventDefault();destination={to,state}}},children);
+     function Profile(){
+       JMPlus.useAuto(R,{hostReady:true,logined:true,memberInfo:{uid:42}},mock,x=>"https://api.example.org/"+x);
+       return h(JMPlus.Settings,{R,Link});
+     }
+     window.closeProfile=()=>root.unmount();
+     dom.flushSync(()=>root.render(h(Profile)));
+   });
+   await page.locator(".js-watch summary").click({timeout:3500});
+   await page.getByRole("switch",{name:"应用内更新提醒"}).click({timeout:3000});
+   await visible("已检查 1 部");
+   assert.equal(await page.locator(".js-watch article").count(),0);
+   await page.evaluate(()=>fixtureBook.series.push({id:"356877",sort:2}));
+   await click("立即检查");await visible("1 话未读");
+   assert.equal(await page.locator("html").getAttribute("data-jm-news"),"yes");
+   assert.equal(await page.locator(".js-watch article a").count(),1);
+   await page.locator(".js-watch article a").click({timeout:3000});
+   assert.deepEqual(await page.evaluate(()=>[destination.to,destination.state.jmUpdate]),["/comic/detail?id=356875&readId=356877","356875/356877"]);
+   await page.evaluate(()=>JMBooks.online(fixtureBook,fixtureBook.id,"356877",data("356877")));
+   await canvasReady();await click("关闭");await page.locator(".js-watch article").waitFor({state:"detached",timeout:3000});
+   assert.equal(await page.locator("html").getAttribute("data-jm-news"),"no");
+   await page.evaluate(()=>{closeProfile();for(const key of ["memberInfo","jwttoken","jm.fav.changes.1.42"])localStorage.removeItem(key)});
+   console.log("PASS Browser: signed-in fixture opts in, checks a new chapter and clears the badge on a decoded page");
+   await boot();
    const key='42/356899/356899';
    const saved=()=>page.evaluate(k=>JMBooks.readPos(k),key);
    const openOnline=()=>page.evaluate(()=>JMBooks.online({id:"356899",name:"Retry"},"356899","356899",data("356899")));
@@ -176,6 +270,11 @@ const root=process.argv[2],read=f=>fs.readFileSync(path.join(root,f),"utf8");
      const at=(type,k)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints:type==="touchEnd"?[]:[{x:x-k*dx,y:y+k*dy,id:1}]});
      await at("touchStart",0);
      for(const i of [.24,.5,.75,1])await at("touchMove",i);
+     if(x===255&&y===345){
+       await page.waitForTimeout(52);
+       assert(await page.locator(".js-curl").evaluate(c=>c.width>0&&c.width*c.height<=1060000&&c.getContext("2d").getImageData(1,1,1,1).data[3]>0));
+       if(process.env.JM_SHOTS)await page.screenshot({path:path.join(process.env.JM_SHOTS,"curl.png")});
+     }
      await at("touchEnd",1);
      await page.waitForTimeout(440);
      assert.equal(await page.locator(".jm-edge").count(),0);
@@ -231,6 +330,8 @@ const root=process.argv[2],read=f=>fs.readFileSync(path.join(root,f),"utf8");
    const beforeSwipe=Number(await page.locator(".jb-foot input").inputValue());
    await swipe(255,345,beforeSwipe<3?105:-70);assert.equal(await page.locator(".jb-reader").count(),1);
    assert.equal(Number(await page.locator(".jb-foot input").inputValue()),beforeSwipe+(beforeSwipe<3?1:-1));
+   assert.equal(await page.locator(".js-curl").count(),0);
+   console.log("PASS Browser: a bounded canvas follows the drag and is released on turn");
    console.log("PASS Browser: horizontal page gesture remains independent of the back edge");
    await swipe();await visible("2 / 2 话已完成");await swipe();assert.equal(await page.locator(".jb").count(),0);
    console.log("PASS Browser: right edge returns from deletion, cache, reader and library, ignoring scrolling and middle swipes");
@@ -459,7 +560,7 @@ const root=process.argv[2],read=f=>fs.readFileSync(path.join(root,f),"utf8");
    const apk=v=>"https://github.com/"+repo+"/releases/download/v"+v+"/JMComic-"+v+".apk";
    const latest="https://api.github.com/repos/"+repo+"/releases/latest";
    const manifest="https://raw.githubusercontent.com/"+repo+"/main/update/jmcomic.json";
-   let limited=false,version="7";
+   let limited=false,version="8";
    async function updateRoute(route){
      const url=route.request().url();requests.push(url);
      const limit=limited&&url===latest;
@@ -479,18 +580,18 @@ const root=process.argv[2],read=f=>fs.readFileSync(path.join(root,f),"utf8");
      dom.flushSync(()=>root.render(R.createElement(Screen)));
    });
    const downloadLink=page.getByRole("link",{name:"下载正式版 APK",exact:true});
-   await click("检查更新");await visible("可更新至 7");
-   assert.equal(await downloadLink.getAttribute("href"),apk("7"));
-   limited=true;version="6";
+   await click("检查更新");await visible("可更新至 8");
+   assert.equal(await downloadLink.getAttribute("href"),apk("8"));
+   limited=true;version="7";
    await click("检查更新");await visible("备用清单较旧");
-   assert.equal(await downloadLink.getAttribute("href"),apk("7"));
+   assert.equal(await downloadLink.getAttribute("href"),apk("8"));
    assert.deepEqual(requests,[latest,latest,manifest]);
    console.log("PASS Browser: an out-of-date fallback cannot remove the confirmed APK button");
    await page.context().setOffline(true);
    await click("检查更新");await visible("恢复后自动重试");
-   assert.equal(await downloadLink.getAttribute("href"),apk("7"));assert.equal(requests.length,3);
-   version="8";await page.context().setOffline(false);await visible("可更新至 8");
-   assert.equal(await downloadLink.getAttribute("href"),apk("8"));
+   assert.equal(await downloadLink.getAttribute("href"),apk("8"));assert.equal(requests.length,3);
+   version="9";await page.context().setOffline(false);await visible("可更新至 9");
+   assert.equal(await downloadLink.getAttribute("href"),apk("9"));
    assert.deepEqual(requests,[latest,latest,manifest,manifest]);assert.deepEqual(errors,[]);
    console.log("PASS Browser: reconnect refreshes the APK button once without hitting the rate-limited API");
    // Simulate a failed local read while writes would still succeed.

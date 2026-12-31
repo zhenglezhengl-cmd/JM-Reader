@@ -13,6 +13,7 @@ def reader(k,s):
         s=one(s,'console.error("React Router caught the following error during render",e,t)','window.JMDoctor?.exception("ui",e)')
         s=one(s,'(0,K.jsx)("p",{className:"text-xs",style:{opacity:.4,maxWidth:"100%",wordBreak:"break-word"},children:e.message})','(0,K.jsx)("button",{type:"button",onClick:()=>window.JMDoctor.open(),style:{padding:"12px",textDecoration:"underline"},children:"诊断中心"})')
     if k=='7890':
+        s=one(s,'(0,n.useEffect)((()=>{M&&L?', 'window.JMWatch.useTarget(n,_,S,M,L,de);(0,n.useEffect)((()=>{M&&L?')
         s=one(s,'(0,j.jsx)(y,{className:"text-2xl"}),(0,j.jsx)("span",{className:"text-center",onClick:()=>{var e;(null===(e=ee.series)','''(0,j.jsx)(y,{className:"text-2xl"}),(0,j.jsx)("span",{className:"text-center",children:W("detail.download")})],onClick:()=>window.JMBooks.picker(ee,K,()=>{var e;(null===(e=ee.series)''')
         s=one(s,'xe("/comic/detail/download?id=".concat(K))},children:W("detail.download")})]})','xe("/comic/detail/download?id=".concat(K))})})')
     if k=='2914':
@@ -30,5 +31,12 @@ def reader(k,s):
         s=one(s,'const b="".concat(1/(null!==h','(0,u.useEffect)((()=>{if(p&&o)window.JMBooks.pageReady(s,e.index)}),[p,o,s,e.index]);const b="".concat(1/(null!==h')
         s=one(s,'className:"w-full relative mt-[-2px]",style:{paddingTop:b','"data-jm-index":e.index,"data-jm-chapter":s,"data-jm-ready":p&&o?"1":"0",className:"w-full relative mt-[-2px]",style:{paddingTop:b')
         s=one(s,'const et=(0,u.useCallback)', 'window.JMBooks.usePosition(u,re,ae,$,ne,E,Ce,Ne,ke,Ae),0;const et=(0,u.useCallback)')
+        s=one(s,'window.JMBooks.usePosition(u,re,ae,$,ne,E,Ce,Ne,ke,Ae),0;', '''const jmUI=window.JMBooks.useUnified(u,X,re,ae,$,ne,e,$e);
+        window.JMBooks.usePosition(u,re,ae,$,jmUI.active?[]:ne,E,Ce,Ne,ke,Ae);''')
+        s=one(s,'return(0,D.jsxs)(D.Fragment,{children:[(ee||Ke)', 'if(jmUI.active)return null;return(0,D.jsxs)(D.Fragment,{children:[(ee||Ke)')
+        s=one(s,'onClick:()=>window.JMBooks.online(X,re,ae,$),children:"增强阅读"','onClick:jmUI.open,children:"统一阅读"')
+        s=span(s,'if(!n)return;const i=Math.max(0,t.startIndex-1)', '}),[t,e,n,s])}(ne,Re,window.JMBooks.preloads()*2,Oe)', 'return window.JMBooks.warm(e,t,n)')
+        s=one(s,'increaseViewportBy:{top:1200,bottom:1200}','increaseViewportBy:{top:180,bottom:420}')
+        s=one(s,'ref:d,src:n,onError:event=>window.JMBooks.retry','ref:d,src:n,decoding:"async",fetchPriority:o?"high":"low",onError:event=>window.JMBooks.retry')
         s=one(s,'if(0===ne.length)return;if(e<=1)','if(0===ne.length)return;window.JMBooks.positionInput();if(e<=1)')
     return s

@@ -2,7 +2,7 @@
 'use strict';
 const fs=require("fs"),assert=require("node:assert/strict"),vm=require("vm"),path=require("path");
 let src=fs.readFileSync(path.join(process.argv[2],"jm-shelf.js"),"utf8");
-src=src.replace('W.JMBooks={usePosition','W.JMBooks={pageBlob,progressPage,matchesMode,offlineChapters,chapters,manifest,compatible,modes,add,modify,load,validated,bytes,remember,prune,nextOrigin,db,cached,viewTasks:()=>[...tasks.values()],viewTemp:()=>[...tmp.values()],usePosition');
+src=src.replace('W.JMBooks={usePosition','W.JMBooks={pageBlob,progressPage,matchesMode,offlineChapters,manifest,compatible,modes,add,modify,load,validated,bytes,remember,prune,nextOrigin,db,cached,viewTasks:()=>[...tasks.values()],viewTemp:()=>[...tmp.values()],usePosition');
 let count=0,pageReads=0;
 function pass(s){count++;console.log("PASS 离线 / "+s)}
 const stores={tasks:new Map,pages:new Map,index:new Map,temp:new Map};

@@ -230,13 +230,14 @@
     R.useEffect(()=>{
       if(!config.hostReady||!config.logined||!id||uid()!==id||!token())return;
       const s={id,token:token(),api:{client,path}};session=s;
+      const unwatch=window.JMWatch.connect(s,()=>same(s));
       const check=()=>{if(same(s))runDaily()};
       const events=["online","pageshow","focus"];
       for(const name of events)window.addEventListener?.(name,check);
       window.document?.addEventListener?.("visibilitychange",check);
       check();notify();
       return ()=>{
-        if(session===s)session=null;
+        if(session===s)session=null;unwatch();notify();
         for(const name of events)window.removeEventListener?.(name,check);
         window.document?.removeEventListener?.("visibilitychange",check);
       };
@@ -251,34 +252,39 @@
     },[id]);
     return running.has(String(id));
   }
-  function Settings({R,compact=false,filters=false,Link}){
+  function Settings({R,signOnly=false,compact=false,filters=false,Link}){
     const [serial,redraw]=R.useState(0);
     function refresh(){refreshOptions();refreshLists();window.JMReading.tone();redraw(n=>n+1)}
     const h=R.createElement,[notice,setNotice]=R.useState("");
     useChange(R);
-    const id=same(session)?session.id:"";
+    const id=same(session)?session.id:"",heading=(kind,title)=>window.JMStudio.heading(h,kind,title);
     const item=(name,on,change,off=false)=>h("button",{type:"button",role:"switch","aria-checked":on,disabled:off,
       onClick:()=>setNotice(change()?"":"设置未保存，请检查本地存储")},name,h("i",{"aria-hidden":true}));
-    return h("section",{className:"jm-choices"+(compact?" jm-compact":""),"aria-label":filters?"阅读设置":"阅读工具"},
+    return h("section",{className:"jm-choices"+(compact?" jm-compact":filters?" js-settings":" js-profile"),"aria-label":filters?"阅读设置":"阅读工具"},
       filters&&!compact&&h("section",{className:"jm-content-prefs","aria-label":"内容筛选"},
-        h("h2",null,"内容筛选"),
+        heading("filters","内容筛选"),
         item("屏蔽 NTR",options.ntr,()=>toggle("ntr")),
         item("屏蔽 AI",options.ai,()=>toggle("ai")),
         h("p",null,"按标题、分类和已知标签筛选。未标注的作品仍可能出现。")),
       !compact&&h("div",{className:"jr-sign"},item("自动签到",enabled(id),()=>configure(id,!enabled(id)),!id)),
       !compact&&h("p",{role:"status"},!id?"登录后可开启自动签到":enabled(id)?messages.get(id)||"打开应用时自动签到":"仅在打开应用或回到前台时签到"),
       notice&&h("p",{role:"alert"},notice),
+      signOnly?null:h(R.Fragment,null,
       !compact&&h("section",{className:"jr-shelf"},
-        h("h2",null,"我的书架"),
+        heading("books","我的书架"),
         h("button",{type:"button",className:"jb-entry",onClick:()=>window.JMBooks.library()},"离线书架 · 下载管理"),
-        !filters&&Link&&h(Link,{to:"/member?page=settings",className:"jr-link"},"内容筛选与阅读设置")),
-      !compact&&h("h2",null,"关注与屏蔽"),h(Lists,{R,Link}),
+        !filters&&Link&&h(Link,{to:"/member?page=settings",className:"jr-link"},"阅读、外观与隐私设置")),
+      !compact&&h(window.JMWatch.Panel,{R,Link}),
+      !compact&&heading("profile","关注与屏蔽"),h(Lists,{R,Link}),
+      !compact&&filters&&heading("style","阅读与首页"),
       !compact&&filters&&h(window.JMReading.Preferences,{R,key:"appearance"+serial}),
       !compact&&filters&&h(window.JMReading.HomeOrder,{R,key:"order"+serial}),
+      !compact&&filters&&h(window.JMStudio.Blocks,{R,key:"blocks"+serial}),
+      !compact&&filters&&heading("shield","隐私与数据"),
       !compact&&filters&&h(window.JMData.DeviceLock,{R}),
       !compact&&filters&&h(window.JMData.Transfer,{R,refresh}),
-      !compact&&h("h2",null,"版本与高级设置"),
-      h(window.JMPlus.Tools,{R,compact,grouped:!compact}));
+      !compact&&heading("settings","版本与高级设置"),
+      h(window.JMPlus.Tools,{R,compact,grouped:!compact})));
   }
   window.JMPlus={AuthorActions,Lists,useAuto,useManual,Settings,Love,hidden,useGrid,useSections,remember,visible,visibleSelection,useChange};
 })();
