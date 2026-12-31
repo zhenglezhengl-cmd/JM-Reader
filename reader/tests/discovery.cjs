@@ -357,5 +357,44 @@ function ordinary(vertical=false,swiper={activeIndex:0,slideTo(n){this.activeInd
    change();assert.equal(h.cards().list.length,1);h.click('批量管理');h.click('全选结果');assert.equal(h.cards().editFolder.aid,'5');
    h.click('取消');change();assert.equal(h.cards().list.length,2);assert.equal(h.calls.length,1)
  });
+ await test('两个页面先后修改筛选时合并改动，返回前台时同步设置',()=>{
+   const a=fixture(),b=fixture(a.storage);
+   assert(a.plus.toggle('ai'));assert(b.plus.toggle('ntr'));
+   const c=fixture(a.storage);
+   assert(!c.plus.hidden({name:'NTR'}));assert(!c.plus.hidden({is_ai:true}));
+   a.emit('pageshow');assert(!a.plus.hidden({name:'NTR'}));
+   assert(b.plus.toggle('ai'));a.emit('visibilitychange');assert(a.plus.hidden({is_ai:true}));
+ });
+ await test('收藏确认时重新读取其他页面刚开启的筛选，隐藏项不参与批量操作',()=>{
+   const a=fixture();a.plus.toggle('ntr');
+   const b=fixture(a.storage);b.plus.toggle('ntr');
+   assert.equal(a.plus.visibleSelection([{id:1,name:'NTR'},{id:2,name:'春日'}]).length,1);
+ });
+ await test('损坏或暂时不可读的设置不被默认值覆盖',()=>{
+   const h=fixture(),key='jm.discovery.v1';
+   for(const value of ['{','[]','{"ai":"false"}']){
+     h.storage.set(key,value);assert.equal(h.plus.toggle('ai'),false);assert.equal(h.storage.get(key),value);
+   }
+   h.ctx.localStorage.getItem=()=>{throw Error('busy')};assert.equal(h.plus.toggle('ntr'),false);
+ });
+ await test('签到查询返回前另一个页面已提交，不重复发送也不覆盖成功状态',async()=>{
+   let resume;const slow=fixture();slow.config.wait=new Promise(r=>resume=r);
+   await slow.start();const second=fixture(slow.storage);second.login();await tick();
+   assert.equal(second.posts().length,1);
+   resume();await tick();assert.equal(slow.posts().length,0);
+   assert.equal(JSON.parse(slow.storage.get('jm.daily.last.7')).done,true);
+ });
+ await test('签到防重记录损坏时保留原文，不自动提交',async()=>{
+   const h=fixture();h.storage.set('jm.daily.last.7','{');await h.start();
+   assert.equal(h.posts().length,0);assert.equal(h.storage.get('jm.daily.last.7'),'{');
+ });
+ await test('同一图片节点切换地址后重新计算重试次数，旧定时器不干扰新图',()=>{
+   const h=fixture(),pending=[];h.ctx.setTimeout=f=>pending.push(f);
+   let url='first',seen=[];
+   const img={isConnected:true,dataset:{},getAttribute:()=>url,set src(s){seen.push(s)}};
+   h.ctx.JMBooks.retry(img,url);h.ctx.JMBooks.retry(img,url);
+   url='second';h.ctx.JMBooks.retry(img,url);h.ctx.JMBooks.retry(img,url);h.ctx.JMBooks.retry(img,url);
+   pending.forEach(f=>f());assert.deepEqual(seen,['second','second']);
+ });
  console.log('Discovery passed',pass);
 })().catch(e=>{console.error(e);process.exitCode=1});

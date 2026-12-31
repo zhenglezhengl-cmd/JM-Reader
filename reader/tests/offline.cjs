@@ -14,7 +14,7 @@ const fixture={transaction(names){
  const matches=(m,r)=>[...m.keys()].filter(k=>k>=r.lo&&k<=r.hi);
  const tx={abort(){this.error=Error("abort")},objectStore(n){
   const m=staged[n];return {get:k=>{if(n==='pages')pageReads++;return {result:structuredClone(m.get(k))}},getAll:()=>({result:structuredClone([...m.values()])}),
-   getAllKeys:r=>({result:matches(m,r)}),delete:k=>typeof k==="string"?m.delete(k):matches(m,k).forEach(x=>m.delete(x)),
+   count:()=>({result:m.size}),getAllKeys:r=>({result:r?matches(m,r):[...m.keys()]}),delete:k=>typeof k==="string"?m.delete(k):matches(m,k).forEach(x=>m.delete(x)),
    add(v,k){assert(!m.has(k));this.put(v,k)},put(v,k){
      if(n==="pages"&&(quota===true||quota==="cache"&&stores.temp.size)||n==="tasks"&&taskQuota)
        tx.error=new DOMException("quota","QuotaExceededError");
@@ -24,7 +24,11 @@ const fixture={transaction(names){
  }};
  setImmediate(()=>{if(tx.error)tx.onabort();else {Object.assign(stores,staged);tx.oncomplete()}});return tx
 }};
-const indexedDB={open(){const req={result:fixture};setImmediate(()=>req.onsuccess());return req}};
+const indexedDB={open(){
+ let closed=false;
+ const req={result:{close(){closed=true},transaction(...args){
+   if(closed)throw new DOMException("closed","InvalidStateError");return fixture.transaction(...args)
+ }}};setImmediate(()=>req.onsuccess());return req}};
 const pic=new Blob(["GIF89a","unit-test"]);
 const data=(c="13")=>({id:c,scramble_id:"0",images:Array.from({length:4},(_,i)=>({page:i+1,image:"https://cdn.example.org/media/photos/"+c+"/"+version+i+".webp?token=secret"}))});
 const client={async fetchGet(url,params,cb){assert.equal(url,"comic_read");cb(denied?{code:403}:{code:200,data:data(params.id)})}};
@@ -267,5 +271,28 @@ function boot(){
  assert.deepEqual(states(reopened),["done/4","done/4","pause/0","pause/0","pause/0"]);
  assert.equal(stores.pages.size,8);
  pass("释放空间后只续传所选章节的三张缺页，其他任务保持暂停");
+ const good=stores.tasks.get(finished),savedPages=stores.pages.size;
+ stores.tasks.set("bogus",null);
+ stores.tasks.set("8/123/999",{...good,key:"8/123/999",c:"999",label:null});
+ stores.tasks.set("8/123/777",{...good,key:"8/123/777",c:"778"});
+ stores.tasks.set("8/123/780",{...good,title:"wrong"});
+ const isolated=boot().JMBooks;await isolated.load();
+ assert.equal(isolated.viewTasks()[0].title,good.title);assert.deepEqual(states(isolated),states(reopened));assert.equal(stores.tasks.get("bogus"),null);
+ assert.equal(stores.pages.size,savedPages);assert.equal(isolated.readPos(finished).p,2);
+ pass("单条损坏的任务不会锁死整座书架或串到其他章节，保留原始记录");
+ stores.index.set("bad",null);stores.index.set("broken",{key:"broken",bytes:"?",at:0});
+ const intactShelf=boot().JMBooks;await intactShelf.load();
+ assert.equal(intactShelf.viewTemp().length,0);assert.equal(intactShelf.viewTasks().length,5);
+ assert.equal(stores.pages.size,savedPages);
+ pass("缓存索引异常时照常加载手动下载并隔离异常条目");
+ const normal=fixture.transaction;
+ fixture.transaction=names=>{if(names.includes("index"))throw Error("unavailable");return normal(names)};
+ const noCache=boot().JMBooks;await noCache.load();
+ assert.deepEqual(states(noCache),states(reopened));assert.equal(stores.pages.size,savedPages);
+ fixture.transaction=normal;
+ pass("临时缓存无法读取时仍能使用手动下载和续读记录");
+ const dbBefore=await intactShelf.db();dbBefore.onversionchange();
+ await intactShelf.checkStorage();
+ pass("数据库连接被关闭后重新打开，诊断和书架无需重启应用");
  console.log("Offline passed",count);
 })().catch(e=>{console.error(e);process.exitCode=1});

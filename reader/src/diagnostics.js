@@ -114,7 +114,7 @@
   function current(){
     const ua=W.navigator?.userAgent||"";
     const android=/Android (\d{1,2})\b/.exec(ua)?.[1],chrome=/Chrome\/(\d{1,3})\b/.exec(ua)?.[1];
-    const lines=["JMComic 2 · 本机诊断 01","当前环境 · "+(cap()?"应用":"网页")+
+    const lines=["JMComic 3 · 本机诊断 01","当前环境 · "+(cap()?"应用":"网页")+
       (android?" · Android "+android:"")+(chrome?" · Chromium "+chrome:""),
       W.navigator?.onLine===false?"系统提示离线":"系统未提示离线"];
     const snap=W.JMNet?.snapshot?.();
