@@ -1,10 +1,12 @@
-# JMComic · 版本 3
+# JMComic · 版本 4
+
+增强阅读会优先读取本账号已完成且清单一致的下载。断网导致当前页加载失败时，联网后自动重试。离线书架可筛选有进度和未读的已下载章节。清空临时缓存也会清除没有索引的临时图片，不触碰手动下载。
 
 离线书架会跳过异常任务并保留原始数据。临时缓存索引读取失败时仍可读取下载。两个页面修改内容筛选时保留另一项设置，批量操作提交前重新核对筛选。自动签到提交前复查本机记录。图片重试次数按地址分别计算。
 
 首页只保留六个快捷分类，分类下方直接显示书目。离线书架、下载管理、关注作者、黑名单在个人中心和设置内。分类和书目共用连续背景。
 
-独立 Android 应用，桌面名称为 JMComic。源自 2.2.3 开发分支，包名为 `app.local.jmreader.glass`，可直接覆盖 JMComic 版本 1 和 2，与 2.2.x 系列独立安装。只在个人中心的「设置 → 内容筛选」显示 NTR 和 AI 开关。应用保留原来的筛选逻辑，使用独立的本机存储。玻璃界面包含浅色、深色和降低透明度样式。阅读图片不加滤镜。
+独立 Android 应用，桌面名称为 JMComic。源自 2.2.3 开发分支，包名为 `app.local.jmreader.glass`，可直接覆盖 JMComic 版本 1 至 3，与 2.2.x 系列独立安装。只在个人中心的「设置 → 内容筛选」显示 NTR 和 AI 开关。应用保留原来的筛选逻辑，使用独立的本机存储。玻璃界面包含浅色、深色和降低透明度样式。阅读图片不加滤镜。
 
 ## 构建与验证
 
@@ -19,7 +21,8 @@ python3 tests/signing.py
 python3 tests/upgrade.py "$work/unsigned.apk" --unsigned
 python3 tests/verify.py ../v1/JMComic-1.apk --version 1 --code 1
 python3 tests/verify.py ../v2/JMComic-2.apk --version 2 --code 2
-python3 tests/upgrade.py ../v3/JMComic-3.apk
+python3 tests/verify.py ../v3/JMComic-3.apk --version 3 --code 3
+python3 tests/upgrade.py ../v4/JMComic-4.apk
 ```
 
 浏览器测试使用模拟书目和图片，不需要真实账号。
@@ -34,7 +37,7 @@ node tests/browser.cjs "$work/web/assets/public"
 
 ## 保持更新兼容
 
-正式版只使用固定包名和版本 1 的签名。后续使用递增整数版本，例如 `4`、`5`，同步调整版本名、版本码、设置页、诊断报告、更新逻辑及缓存名。标签格式为 `v4`，对应附件 `JMComic-4.apk`。应用从 GitHub Latest 和 `main/update/jmcomic.json` 检查整数版本，忽略旧系列。模拟更新不代表真机已验证。
+正式版只使用固定包名和版本 1 的签名。后续使用递增整数版本，例如 `5`、`6`，同步调整版本名、版本码、设置页、诊断报告、更新逻辑及缓存名。标签格式为 `v5`，对应附件 `JMComic-5.apk`。应用从 GitHub Latest 和 `main/update/jmcomic.json` 检查整数版本，忽略旧系列。模拟更新不代表真机已验证。
 
 在可信的本机执行 `python3 sign_release.py "$JM_KEYSTORE_PATH" "$NEW_OUTPUT_DIRECTORY"`。密钥和密码不得存入仓库或构建日志。发布前用 Android SDK 校验签名、对齐、应用标识及版本。测试用的 `--preview` 使用其他包名，不能升级正式版。
 

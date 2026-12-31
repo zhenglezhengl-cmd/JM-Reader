@@ -2,7 +2,7 @@
 'use strict';
 const fs=require("fs"),assert=require("node:assert/strict"),vm=require("vm"),path=require("path");
 let src=fs.readFileSync(path.join(process.argv[2],"jm-shelf.js"),"utf8");
-src=src.replace('W.JMBooks={usePosition','W.JMBooks={offlineChapters,chapters,manifest,compatible,modes,add,modify,load,validated,bytes,remember,prune,nextOrigin,db,cached,viewTasks:()=>[...tasks.values()],viewTemp:()=>[...tmp.values()],usePosition');
+src=src.replace('W.JMBooks={usePosition','W.JMBooks={pageBlob,progressPage,matchesMode,offlineChapters,chapters,manifest,compatible,modes,add,modify,load,validated,bytes,remember,prune,nextOrigin,db,cached,viewTasks:()=>[...tasks.values()],viewTemp:()=>[...tmp.values()],usePosition');
 let count=0,pageReads=0;
 function pass(s){count++;console.log("PASS 离线 / "+s)}
 const stores={tasks:new Map,pages:new Map,index:new Map,temp:new Map};
@@ -14,7 +14,7 @@ const fixture={transaction(names){
  const matches=(m,r)=>[...m.keys()].filter(k=>k>=r.lo&&k<=r.hi);
  const tx={abort(){this.error=Error("abort")},objectStore(n){
   const m=staged[n];return {get:k=>{if(n==='pages')pageReads++;return {result:structuredClone(m.get(k))}},getAll:()=>({result:structuredClone([...m.values()])}),
-   count:()=>({result:m.size}),getAllKeys:r=>({result:r?matches(m,r):[...m.keys()]}),delete:k=>typeof k==="string"?m.delete(k):matches(m,k).forEach(x=>m.delete(x)),
+   clear:()=>m.clear(),count:()=>({result:m.size}),getAllKeys:r=>({result:r?matches(m,r):[...m.keys()]}),delete:k=>typeof k==="string"?m.delete(k):matches(m,k).forEach(x=>m.delete(x)),
    add(v,k){assert(!m.has(k));this.put(v,k)},put(v,k){
      if(n==="pages"&&(quota===true||quota==="cache"&&stores.temp.size)||n==="tasks"&&taskQuota)
        tx.error=new DOMException("quota","QuotaExceededError");
@@ -77,6 +77,42 @@ function boot(){
  version="z";await p.modify(key,"resume");await wait(()=>t().state==="error");assert.match(t().error,/变更/);pass("章节清单改变时拒绝拼接");
  version="v";delay=false;requested=[];await p.modify(key,"resume");await wait(()=>t().state==="done");
  assert.equal(t().done,4);assert.equal(requested.length,3);assert.equal(stores.pages.size,4);assert.equal(t().bytes,4*pic.size);pass("断点续传只补缺少的页面并核对大小");
+ requested=[];ctx.navigator.onLine=false;
+ const previously=t();
+ const readLocal=(task,manifest=m)=>p.pageBlob(task,manifest,0,ac.signal,true);
+ assert.equal(await (await readLocal(previously)).text(),await pic.text());
+ assert.equal(requested.length,0);assert.equal(stores.temp.size,0);
+ pass("增强阅读断网时复用本账号已下载页，不产生重复缓存或图片请求");
+ for(const mismatch of [{...m,scramble:"other"},{...m,pages:m.pages.slice(1)},
+    {...m,pages:m.pages.map((x,i)=>i?x:{...x,file:"changed.webp"})}]){
+   await assert.rejects(readLocal(previously,mismatch),/offline/);
+ }
+ assert.equal(requested.length,0);pass("页数、图片名或绘制参数变更时不混用本机下载");
+ const freshTab=boot();freshTab.navigator.onLine=false;
+ assert.equal(await (await freshTab.JMBooks.pageBlob(previously,m,0,ac.signal,true)).text(),await pic.text());
+ freshTab.JMBooks.bind({...cfg,memberInfo:{uid:9}},client,()=>"comic_read",()=>{});
+ await assert.rejects(freshTab.JMBooks.pageBlob(previously,m,0,ac.signal,true),/offline/);
+ pass("冷启动等待读取书架，切换账号后不复用其他账号的下载");
+ ctx.navigator.onLine=true;
+ const oldPage=stores.pages.get(key+"/0");
+ stores.pages.set(key+"/0",new Blob(["bad"]));
+ assert.equal(await (await readLocal(previously)).text(),await pic.text());
+ assert.equal(requested.length,1);assert.equal(await stores.pages.get(key+"/0").text(),"bad");
+ pass("本机图片损坏时改用在线图片，不自动改写手动下载");
+ stores.pages.set(key+"/0",oldPage);await p.prune(await p.db(),true);
+ stores.temp.set("orphan",pic);stores.index.set("bad",null);
+ await p.prune(await p.db(),true);
+ assert.equal(stores.temp.size,0);assert.equal(stores.index.size,0);
+ assert.equal(stores.pages.size,4);assert.equal(stores.tasks.size,1);
+ pass("清空临时缓存同时清理无索引图片和异常索引，保留下载数据");
+ assert(p.matchesMode("unread",t(),p.progressPage(t())));
+ p.savePos(key,0,.25);assert.equal(p.progressPage(t()),1);
+ assert(p.matchesMode("started",t(),p.progressPage(t())));assert(!p.matchesMode("unread",t(),1));
+ p.savePos(key,4,.25);assert.equal(p.progressPage(t()),0);
+ for(const state of ["queue","pause","run","error"]){
+   for(const mode of ["started","unread"])assert(!p.matchesMode(mode,{state},1));
+ }
+ pass("有进度和未读只统计可读章节，首页页码有效，越界的记录忽略");
  requested=[];stores.pages.delete(key+"/2");stores.pages.set(key+"/1",new Blob(["bad"]));await p.modify(key,"repair");await wait(()=>t().state==="done");
  assert.equal(requested.length,2);assert.equal(stores.pages.size,4);pass("修复缺页及损坏图片");
  denied=true;await p.modify(key,"repair");await wait(()=>t().state==="done"&&t().error);
