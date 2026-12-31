@@ -5,14 +5,15 @@ from pathlib import Path
 from zipfile import ZipFile,ZipInfo,ZIP_STORED,ZIP_DEFLATED
 import hashlib,struct,json,argparse,sys
 from discovery import web
+import privacy
 BASE_HASH='5327c8a2b6fa2c2ac0d9af9c194a4a3cec7e85f73fc0ec6388b83c6fc35ce789'
 ORIGINAL='app.local.jmreader.shelf'
 STABLE='app.local.jmreader.glass'
 PREVIEW='app.local.jmreader.trial'
 TITLE='JM 阅藏'
 LABEL='JMComic'
-VERSION='5'
-VERSION_CODE=5
+VERSION='6'
+VERSION_CODE=6
 def label_for(app):
     return 'JMComic 预览' if app==PREVIEW else LABEL
 SKIP={'META-INF/MANIFEST.MF','META-INF/FILTER.RSA','META-INF/FILTER.SF'}
@@ -86,7 +87,7 @@ def payload(apk,app=STABLE):
             path=entry.filename
             if path in SKIP:continue
             raw=z.read(entry)
-            if path=='AndroidManifest.xml':raw=adjust_manifest(raw,app)
+            if path=='AndroidManifest.xml':raw=privacy.register(adjust_manifest(raw,app))
             elif path=='resources.arsc':raw=adjust_resources(raw,app)
             elif path in ('assets/capacitor.config.json','assets/public/manifest.json','assets/public/index.html'):
                 raw=raw.replace(ORIGINAL.encode(),app.encode()).replace(TITLE.encode(),label_for(app).encode())
@@ -95,6 +96,7 @@ def payload(apk,app=STABLE):
                 raw=service_worker(raw)
             else:raw=web(path,raw)
             out[path]=(raw,entry.compress_type)
+    out['classes2.dex']=(privacy.classes(),ZIP_STORED)
     return out
 def pack(output,files):
     with ZipFile(output,'w',allowZip64=False) as z:

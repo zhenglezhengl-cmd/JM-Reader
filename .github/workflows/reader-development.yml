@@ -6,19 +6,17 @@ on:
 permissions:
   contents: read
 jobs:
-  compile:
+  device:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          sparse-checkout: reader/native
-      - name: Build isolated Android classes
-        run: |
-          set -euo pipefail
-          bash reader/native/build.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: native-reader
-          path: reader/native/classes2.dex
-          retention-days: 1
+          sparse-checkout: |
+            reader
+            v2.1.15
+            v5
+            v6
+      - name: Test Android in a clean virtual phone
+        run: bash reader/tests/device.sh
