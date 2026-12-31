@@ -9,7 +9,7 @@
   const listeners=new Set(), stats=new Map();
   const listen=f=>{listeners.add(f);return ()=>listeners.delete(f)};
   let env,rows=[],active="",busy=false,phase="启动中",ready=false,epoch=0;
-  let offline=false,link=0,directMessage="",directProbe=null;
+  let network,offline=false,link=0,directMessage="",directProbe=null;
   let work=null,group=null,connected=false,recheckTimer=null,manualUntil=0,slowCount=0,lastReview=-Infinity;
   const safePaths=new Set();
   const apiReadNames=("APP_SETTING COMIC_SEARCH COMIC_HOT_TAGS COMIC_RANDOM_RECOMMEND COMIC_PROMOTE "+
@@ -249,7 +249,7 @@
     notify();return work;
   }
   async function onlineDirectory(){
-      const raw=await timed(2300,null,async signal=>{
+      const raw=await timed(2300,(network??=new AbortController()).signal,async signal=>{
         const res=await fetch(env.directoryURL,{credentials:"omit",referrerPolicy:"no-referrer",cache:"no-store",signal});
         if(!res.ok||res.url&&!res.url.startsWith("https://")){drop(res);throw Error("配置请求失败")}
         const text=await res.text();
@@ -259,12 +259,15 @@
       return directory(raw);
   }
   async function loadDirectory(){
-    let raw,source;
+    const stamp=link;let raw,source,result;
     try{
-      rows=await onlineDirectory();source="txt";
+      result=await onlineDirectory();source="txt";
     }catch{
-      raw=await env.backup();rows=directory(raw);source="backup";
+      if(stamp!==link||offline)return "";
+      raw=await env.backup();result=directory(raw);source="backup";
     }
+    if(stamp!==link||offline)return "";
+    rows=result;
     save("fetchHost",source);
     env.store.hostServer=rows.map(x=>[x.host,x.label]);
     return source;
@@ -293,6 +296,7 @@
       // Try the built-in list only for genuinely new alternatives.
       let backup=[];
       try{backup=directory(await env.backup()).filter(x=>!rowOf(x.host)&&x.auto)}catch{}
+      if(offline||epoch!==startEpoch)return "";
       if(backup.length){
         rows=rows.concat(backup).slice(0,12);
         env.store.hostServer=rows.map(x=>[x.host,x.label]);
@@ -318,9 +322,10 @@
     }
     if(!connected&&typeof window.addEventListener==="function"){
       connected=true;
+      if(window.navigator?.onLine===false){offline=true;state("")}
       // Timings and cooldowns only describe the network on which they were observed.
       function invalidate(){
-        link++;epoch++;directMessage="";directProbe?.abort();directProbe=null;slowCount=0;lastReview=-Infinity;
+        link++;epoch++;network?.abort();network=null;directMessage="";directProbe?.abort();directProbe=null;slowCount=0;lastReview=-Infinity;
         clearTimeout(recheckTimer);
         group?.controller.abort();
         stats.clear();quality.clear();loaded=true;save(historyKey,"[]");save(hintKey,"");
@@ -329,10 +334,10 @@
       const recheck=()=>{
         if(offline)return;
         invalidate();
-        const current=link;
+        const current=link,selection=epoch;
         state("网络已变化，正在重新检测");
         recheckTimer=setTimeout(()=>{
-          const retry=()=>{if(current===link&&!offline&&!work&&!group)begin(()=>choose(!active,false,true))};
+          const retry=()=>{if(current===link&&selection===epoch&&!offline&&!work&&!group)begin(()=>choose(!active,false,true))};
           if(work||group)(work||group.promise).then(retry,retry);
           else retry();
         },450);
@@ -445,6 +450,10 @@
       &&!!rowOf(source)&&safePaths.has(parsed.pathname)&&(!init.method||init.method==="GET");
     const started=clock(),stamp=epoch,startedLink=link;
     let host=source;
+    const identity=()=>{const user=window.JMShelf.cache("memberInfo");return [read("jwttoken"),user?.uid,user?.s]};
+    const session=eligible?identity():[];
+    const stale=()=>eligible&&(startedLink!==link||identity().some((v,i)=>v!==session[i]));
+    if(eligible&&offline)throw Error("offline");
     const canRetry=eligible&&rows.some(x=>x.auto&&x.host!==source);
     for(let attempt=0;attempt<2;attempt++){
       const target=new URL(parsed.href);
@@ -475,7 +484,7 @@
           if(res.status===401||value?.code!==200)window.JMPlus?.report?.("api",Error("HTTP "+(res.status===401?401:Number(value?.code))));
           return {value,status:res.status,ttfb};
         });
-        if(parent?.aborted)throw Error("cancelled");
+        if(parent?.aborted||stale())throw Error("cancelled");
         if(eligible&&result.status===200&&result.value.code===200&&epoch===stamp){
           window.JMDoctor?.log("api",result.ttfb>3000?"slow":"ok",result.ttfb);
           success(host,result.ttfb);
@@ -488,13 +497,13 @@
         return result.value;
       }catch(err){
         // Cancelling a download says nothing about the quality of its route.
-        if(parent?.aborted)throw err;
+        if(parent?.aborted||stale())throw err;
         window.JMPlus?.report?.("api",err);
         if(unauthorized||offline||startedLink!==link||err.permanent||!eligible)throw err;
         if(epoch===stamp){failed(host);if(active===host)phase="当前线路响应异常";notify()}
         if(attempt||!canRetry||clock()-started>11000)throw err;
         const dest=await alternate(host,stamp);
-        if(parent?.aborted||offline||startedLink!==link||!dest||!rowOf(dest)||dest===host)throw err;
+        if(parent?.aborted||offline||stale()||!dest||!rowOf(dest)||dest===host)throw err;
         // A login or logout during a stalled request invalidates the old credentials.
         const auth=window.JMShelf.cache("jwttoken")||"";
         const account=window.JMShelf.cache("memberInfo");

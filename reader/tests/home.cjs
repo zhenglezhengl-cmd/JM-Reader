@@ -93,6 +93,37 @@ async function run(){
      assert.match(body,/离线书架 · 下载管理/);assert.match(body,/关注作者/);assert.match(body,/黑名单/);
      assert.equal(await page.locator('.jm-content-prefs button').count(),mode==='settings'?2:0);
    }
+   await page.evaluate(()=>{
+     JMBooks.bind({logined:true,memberInfo:{uid:72}},null,null,null);
+     localStorage.setItem("jm.pos.72/25/7",'{"p":9,"f":0.25}');
+     localStorage.setItem("jwttoken",'"fake-private-token"');
+     localStorage.setItem("jm.lists.v1",'{"follow":["蓝天"]}');
+     window.Capacitor={isNativePlatform:()=>true,nativePromise:async(p,m,v)=>{
+       if(p==="Filesystem"&&m==="writeFile"){window.download=v;return {uri:"fixture"}}
+       if(p==="Preferences"&&m==="get")return {value:"off"};
+       if(p==="Preferences"&&m==="set")window.lockRequest=v;
+     }};
+     window.dispatchEvent(new Event("focus"));
+   });
+   await page.locator(".jt-lock summary").click({timeout:2500});
+   await page.getByRole("button",{name:"开启应用锁"}).click({timeout:2500});
+   assert.deepEqual(await page.evaluate(()=>window.lockRequest),{key:"jm.privacy.request",value:"enable"});
+   console.log("PASS Home: the web UI requests native confirmation without changing the lock marker");
+   await page.locator(".jt-transfer summary").click();
+   await page.getByRole("button",{name:"导出本机备份"}).click();
+   await page.locator(".jt-transfer [role=status]").waitFor();
+   const file=await page.evaluate(()=>window.download);
+   assert.equal(file.directory,"DOCUMENTS");assert.equal(file.encoding,"utf8");assert.ok(!file.data.includes("fake-private-token"));
+   await page.evaluate(()=>{localStorage.removeItem("jm.pos.72/25/7");localStorage.removeItem("jm.lists.v1")});
+   const picker=page.locator('.jt-file input'),upload=()=>picker.setInputFiles({name:file.path,mimeType:'application/json',buffer:Buffer.from(file.data)});
+   await upload();
+   await page.getByRole("button",{name:"取消",exact:true}).last().click();
+   assert.equal(await page.evaluate(()=>localStorage.getItem("jm.pos.72/25/7")),null);
+   await upload();await page.getByRole("button",{name:"确认恢复"}).click();
+   await page.getByText("已恢复，重新打开书架后查看进度和置顶。").waitFor();
+   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("jm.pos.72/25/7")).p),9);
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+   console.log("PASS Home: local backup export, import preview, cancellation and confirmed restore");
    await page.getByText("首页分类排序",{exact:true}).click();
    await page.getByRole("button",{name:"上移纯爱"}).click();
    await page.getByText("阅读与外观",{exact:true}).click();

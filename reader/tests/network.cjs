@@ -93,6 +93,42 @@ async function test(title,fn){
   catch(e){console.error('FAIL',title,String(e.message).slice(0,175),e.stack.split('\n').slice(-4).join('\n'));process.exitCode=1}
 }
 async function suite(){
+  await test('离线启动不做无效请求，联网后只启动一次',async()=>{
+    const h=simulate();h.context.navigator.onLine=false;await h.boot();
+    assert.equal(h.records.length,0);assert.match(h.net.snapshot().phase,/断开/);
+    h.context.navigator.onLine=true;h.emit('online');h.emit('online');await h.untilIdle();
+    assert.equal(h.subset('config').length,1);assert.equal(h.net.snapshot().ready,true);
+  });
+  await test('切网时丢弃迟到的旧线路目录，不阻塞新网络',async()=>{
+    const h=simulate();h.behaviour.config=()=>({ms:2200,ignore:true});
+    const init=h.boot();await tick();h.emit("offline");h.emit("online");h.behaviour.config=()=>({ms:15});
+    await init;await h.untilIdle();assert(h.subset("config")[0].stopped);
+    assert.equal(h.subset('config').length,2);assert(h.subset("config")[1].start<600);
+    assert.equal(h.net.snapshot().ready,true);
+  });
+  await test('切网防抖期间手动选线后不被排队中的自动测速覆盖',async()=>{
+    const h=simulate();await h.boot();h.emit("online");
+    assert(h.net.manual(delta));await h.untilIdle();assert.equal(h.net.snapshot().active,delta);
+  });
+  await test('断网后旧接口即使成功也不能回填，恢复后可以继续读取',async()=>{
+    const h=simulate();await h.boot();h.behaviour.read=()=>({ms:950,ignore:true});let called=0;
+    const job=h.request(undefined,()=>called++).catch(e=>e);await tick();h.emit("offline");h.emit("online");
+    await h.wait(job);await h.untilIdle();assert.equal(called,0);
+    await h.wait(h.request(undefined,()=>called++));assert.equal(called,1);
+  });
+  await test('账号变化时不把上一账号的书架结果返回给当前页面',async()=>{
+    const h=simulate();await h.boot();h.storage.set('jwttoken','"first"');let hits=0;
+    h.behaviour.read=()=>{h.storage.set('jwttoken','"next"');return {ms:45}};
+    await assert.rejects(h.wait(h.request(undefined,()=>hits++)));assert.equal(hits,0);
+    assert.equal(h.subset("read").length,1);assert.equal(h.net.snapshot().lines[0].failed,false);
+  });
+  await test('网络等待时间过长时不提前下载，恢复后按链路状态调整',async()=>{
+    const h=simulate();const n=h.context.navigator.connection;
+    n.type="wifi";n.rtt=1700;assert.equal(h.context.JMBooks.preloads(),0);
+    n.rtt=550;assert.equal(h.context.JMBooks.preloads(),1);
+    n.rtt=40;assert.equal(h.context.JMBooks.preloads(),2);
+    h.context.navigator.onLine=false;assert.equal(h.context.JMBooks.preloads(),0);
+  });
   await test('暂停章节请求会取消底层读取，不切线、不降权、不重复请求',async()=>{
     for(const phase of ['pending','body']){
       const h=simulate();await h.boot();
@@ -174,14 +210,14 @@ async function suite(){
     const start=h.now();await h.wait(x.p.testImages());assert.ok(h.now()-start<=6800);
     assert.equal(x.current(),'1');assert.match(x.p.state().imageText,/保留/);await h.wait(h.request());
   });
-  const versionData=(v='6')=>{
+  const versionData=(v='7')=>{
     const name='JMComic-'+v+'.apk';
     return {tag_name:'v'+v,draft:false,prerelease:false,assets:[{name,state:'uploaded',size:5300000,
       browser_download_url:'https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v'+v+'/'+name}]}
   };
   await test('GitHub 正式版按数字比较，拒绝草稿、测试版、降级和异站附件',async()=>{
     const h=simulate();await h.boot();const {p}=services(h);
-    assert.equal(p.release(versionData('5')),null);assert.equal(p.release(versionData('4')),null);assert.equal(p.release(versionData('3')),null);assert.equal(p.release(versionData('2')),null);assert.equal(p.release(versionData('1')),null);assert.throws(()=>p.release(versionData('2.2.2')));assert.throws(()=>p.release(versionData('01')));
+    assert.equal(p.release(versionData('6')),null);assert.equal(p.release(versionData('5')),null);assert.equal(p.release(versionData('4')),null);assert.equal(p.release(versionData('3')),null);assert.equal(p.release(versionData('2')),null);assert.equal(p.release(versionData('1')),null);assert.throws(()=>p.release(versionData('2.2.2')));assert.throws(()=>p.release(versionData('01')));
     assert.equal(p.release(versionData('10')).version,'10');
     for(const flag of ['draft','prerelease'])assert.throws(()=>p.release({...versionData(),[flag]:true}));
     const data=versionData();data.assets[0].browser_download_url='https://bad.example.org/';assert.throws(()=>p.release(data));

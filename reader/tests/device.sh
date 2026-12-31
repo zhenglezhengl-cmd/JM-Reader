@@ -6,14 +6,17 @@ export ANDROID_SERIAL=emulator-5554
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/build-tools/35.0.0:$PATH"
 image='system-images;android-30;google_apis;x86_64'
 tmp=$(mktemp -d)
+export ANDROID_AVD_HOME="$tmp/avd"
+mkdir -p "$ANDROID_AVD_HOME"
 trap 'adb emu kill >/dev/null 2>&1 || :; tail -8 "$tmp/emu.log" || :' EXIT
 sudo chmod g+rw /dev/kvm
 sudo chgrp "$(id -gn)" /dev/kvm
 command -v sdkmanager || { ls "$ANDROID_HOME/cmdline-tools"; exit 1; }
 sdkmanager --install 'emulator' "$image" >/dev/null
-echo no | avdmanager create avd -f -n jmblank -k "$image" --device pixel_2 >/dev/null
+echo no | avdmanager create avd -f -n jmblank -k "$image" --device pixel_2
+emulator -list-avds | grep jmblank
 emulator -avd jmblank -port 5554 -no-window -noaudio -gpu swiftshader_indirect -no-boot-anim -no-snapshot -wipe-data >"$tmp/emu.log" 2>&1 &
-timeout 110 adb wait-for-device
+timeout 65 adb wait-for-device
 for n in {1..100}; do if adb shell getprop sys.boot_completed | grep -q 1;then break;fi;sleep 2;done
 test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
 adb shell input keyevent 82
