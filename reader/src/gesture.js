@@ -32,7 +32,7 @@
     const doctor=active(".jd-close");if(doctor)return doctor;
     if(W.JMBooks?.occupied())return active(".jb-bar")||active(".jb");
     if(active('[role="dialog"],[role="alertdialog"],[aria-modal="true"],dialog[open],.MuiModal-root'))return null;
-    return active('.jm-tools [data-jm-diag="open"]')||active('.jm-authors details[open]')||
+    return active('.jm-tools [data-jm-diag="open"]')||active('.jr-network[open],.jr-preferences[open]')||active('.jm-authors details[open]')||
       active('.jm-tabs button[aria-expanded="true"]')||active('.jm-batch [data-jm-cancel]')||
       active(".jm-love-head a")||(canPop()&&active('.jm-controls,.jm-enter'))||null;
   }
@@ -70,7 +70,7 @@
   listen("touchstart",e=>{
     cancel();ghost=0;
     const t=e.touches[0],width=W.innerWidth;
-    if(e.touches.length!==1||!width||Date.now()<until||W.visualViewport?.scale>1.01||
+    if(e.target.closest?.(".jr-zoom,.jr-original")||e.touches.length!==1||!width||Date.now()<until||W.visualViewport?.scale>1.01||
       t.clientX<width-Math.min(36,Math.max(26,width*.08))||t.clientX>width||
       e.target.closest?.('input,textarea,select,[contenteditable],[role="slider"],.jm-scroller,.swiper,.swiper-container,video'))return;
     const el=target();

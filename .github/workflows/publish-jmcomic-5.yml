@@ -1,0 +1,93 @@
+name: Publish JMComic 5
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-jmcomic-5.yml']
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.repository == 'zhenglezhengl-cmd/JM-Reader' && github.run_attempt == 1 && github.event.before == '966c5f51a483b239b0c1d140a07b7ccd74abe1dd'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            reader
+            v1
+            v2
+            v3
+            v4
+            v5
+            update
+      - name: Verify signed APK and package public files
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD:reader)" = '72bc3eaa4bdc622a3d038094fcd2be997f66b9cc'
+          echo '701163339ae6b8429c327047b4953a5a94073520fe7ab26a832ab1403ae43e2c  v5/JMComic-5.apk' | sha256sum -c -
+          echo '53e5d19ca30e19ba2638904ab627927812e4b33ae2f4ec4a4ecccb14d1603874  UPSTREAM-LICENSE.txt' | sha256sum -c -
+          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          export PATH="$tools:$PATH"
+          python3 reader/tests/verify.py v1/JMComic-1.apk --version 1 --code 1
+          python3 reader/tests/verify.py v2/JMComic-2.apk --version 2 --code 2
+          python3 reader/tests/verify.py v3/JMComic-3.apk --version 3 --code 3
+          python3 reader/tests/verify.py v4/JMComic-4.apk --version 4 --code 4
+          python3 reader/tests/upgrade.py v5/JMComic-5.apk
+          aapt dump badging v5/JMComic-5.apk > "$RUNNER_TEMP/identity"
+          grep -Fx "application-label:'JMComic'" "$RUNNER_TEMP/identity"
+          git archive -o v5/JMComic-5-patch.zip --format=zip HEAD reader
+          cp UPSTREAM-LICENSE.txt v5/
+          cd v5
+          zip -q JMComic-5.zip JMComic-5.apk
+          unzip -p JMComic-5.zip JMComic-5.apk | cmp - JMComic-5.apk
+          unzip -tq JMComic-5-patch.zip
+          sha256sum -c SHA256SUMS.txt
+          sha256sum JMComic-5.apk JMComic-5.zip JMComic-5-patch.zip > SHA256SUMS.txt
+      - name: Verify the draft assets before making v5 the latest release
+        working-directory: v5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, subprocess
+          from pathlib import Path
+          repo, sha = os.environ['GITHUB_REPOSITORY'], os.environ['GITHUB_SHA']
+          assert repo == 'zhenglezhengl-cmd/JM-Reader'
+          def gh(*args):
+              return subprocess.check_output(['gh', *args])
+          def api(path, *args):
+              return json.loads(gh('api','repos/'+repo+'/'+path,*args))
+          assert api('git/ref/heads/main')['object']['sha'] == sha
+          assert api('releases/latest')['id'] == 504940486
+          assert not any(t['ref']=='refs/tags/v5' for t in api('git/matching-refs/tags/v5'))
+          assert not any(r['tag_name']=='v5' for r in api('releases?per_page=100'))
+          names = ['JMComic-5.apk','JMComic-5.zip','JMComic-5-patch.zip','SHA256SUMS.txt','UPSTREAM-LICENSE.txt']
+          notes = Path('README.md').read_text().strip()
+          data = json.loads(Path('../update/jmcomic.json').read_text())
+          assert data['tag_name']=='v5' and data['draft'] is False and data['prerelease'] is False
+          def check(r):
+              assert r['tag_name']=='v5' and r['prerelease'] is False
+              assert sorted(a['name'] for a in r['assets']) == sorted(names)
+              for a in r['assets']:
+                  b = Path(a['name']).read_bytes()
+                  assert a['size']==len(b) and a['state']=='uploaded'
+                  assert a['digest']=='sha256:'+hashlib.sha256(b).hexdigest()
+                  if a['name']==names[0] and not r['draft']:
+                      assert data['assets']==[{k:a[k] for k in ('name','browser_download_url','size','state')}]
+          draft = api('releases','-X','POST','-f','tag_name=v5','-f','target_commitish='+sha,'-f','name=JMComic 5 · 首页与阅读体验','-f','body='+notes,'-F','draft=true','-F','prerelease=false','-f','make_latest=false')
+          assert draft['draft'] and draft['tag_name']=='v5'
+          rid='releases/'+str(draft['id'])
+          gh('release','upload','v5',*names,'--repo',repo)
+          check(api(rid))
+          public=api(rid,'-X','PATCH','-F','draft=false','-F','prerelease=false','-f','make_latest=true')
+          check(public)
+          assert not public['draft']
+          assert api('git/ref/tags/v5')['object']['sha']==sha
+          assert api('releases/latest')['id']==public['id']
+          print(public['html_url'])
+          PY

@@ -96,12 +96,12 @@ def web(path,data):
     return s.encode()
 
 def service_worker(raw):
-    s=one(raw.decode(),'offline-cache-v2.1.15','offline-cache-v4')
+    s=one(raw.decode(),'offline-cache-v2.1.15','offline-cache-v5')
     s=one(s,'event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_URLS)));',
           'event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_URLS)).catch(()=>{}));')
     s=one(s,'.then(() => self.clients.claim())','.catch(()=>{}).then(() => self.clients.claim())')
     s=one(s,'if (key !== CACHE_NAME) return caches.delete(key);',
-          'if (["offline-cache-v1","offline-cache-v2","offline-cache-v3","offline-cache-v2.1.15","offline-cache-v2.1.15-fix1","offline-cache-v2.1.15-fix2","offline-cache-v2.1.15-fix3","offline-cache-v2.1.15-fix4","offline-cache-v2.1.15-fix5","offline-cache-v2.1.16","offline-cache-v2.1.17","offline-cache-v2.1.18","offline-cache-v2.1.19","offline-cache-v2.2.0","offline-cache-v2.2.1","offline-cache-v2.2.2"].includes(key)) return caches.delete(key);')
+          'if (["offline-cache-v1","offline-cache-v2","offline-cache-v3","offline-cache-v4","offline-cache-v2.1.15","offline-cache-v2.1.15-fix1","offline-cache-v2.1.15-fix2","offline-cache-v2.1.15-fix3","offline-cache-v2.1.15-fix4","offline-cache-v2.1.15-fix5","offline-cache-v2.1.16","offline-cache-v2.1.17","offline-cache-v2.1.18","offline-cache-v2.1.19","offline-cache-v2.2.0","offline-cache-v2.2.1","offline-cache-v2.2.2"].includes(key)) return caches.delete(key);')
     s=one(s,'const cached = await caches.match(OFFLINE_URL);',
           'const cached = await caches.match(OFFLINE_URL, {cacheName:CACHE_NAME}).catch(()=>null);')
     s=span(s,'  event.respondWith(\n    fetch(request)\n      .then((res) => {',

@@ -80,15 +80,29 @@ async function run(){
      }
    }
    console.log('PASS Home: shared transparent backgrounds and first section immediately below categories, 320/350/390/430px × light/dark');
+   assert.equal(await page.locator('button.fixed.rounded-full').count(),0);
+   await page.evaluate(()=>window.scrollTo(0,180));await page.waitForTimeout(140);
+   assert.equal(await page.locator('button.fixed.rounded-full').count(),0);
+   const homeNav=page.locator('.fixed.bottom-0 a[href="/"]').first();
+   assert.ok(await homeNav.count());await homeNav.click();
+   await page.waitForFunction(()=>scrollY===0,null,{timeout:3500});
+   console.log("PASS Home: no floating cover buttons and active Home returns to top");
    for(const mode of ['profile','settings']){
      await page.evaluate(m=>renderFixture(m),mode);
      const body=await page.locator('body').innerText();
      assert.match(body,/离线书架 · 下载管理/);assert.match(body,/关注作者/);assert.match(body,/黑名单/);
      assert.equal(await page.locator('.jm-content-prefs button').count(),mode==='settings'?2:0);
    }
+   await page.getByText("首页分类排序",{exact:true}).click();
+   await page.getByRole("button",{name:"上移纯爱"}).click();
+   await page.getByText("阅读与外观",{exact:true}).click();
+   await page.locator('select[aria-label="主题色"]').selectOption("2");
+   assert.equal(await page.locator('html').getAttribute('data-jm-tone'),'2');
    await page.evaluate(()=>renderFixture('home'));
    await page.locator('.jm-home-shortcuts').waitFor({timeout:3000});
+   assert.equal(await links.nth(4).getAttribute("href"),"/?jm=love");
    assert.equal(await page.locator('.jm-choices,.jm-lists,.jm-content-prefs').count(),0);
+   console.log("PASS Home: personal theme and category order are applied without adding tools");
    assert.deepEqual(errors,[]);
    console.log('PASS Home: personal tools remain available, returning to home does not restore the removed panel');
  }finally{await browser.close()}
