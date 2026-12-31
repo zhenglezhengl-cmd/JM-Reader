@@ -1,7 +1,7 @@
 // JMComic. Keep diagnostic text strictly independent of exception details and user data.
 (()=>{
   "use strict";
-  const plus=window.JMPlus,net=window.JMNet,VERSION="1";
+  const plus=window.JMPlus,net=window.JMNet,VERSION="2";
   const listeners=new Set(),events=[];
   let revision=0;
   function emit(){revision++;for(const f of listeners)f(revision)}

@@ -1,0 +1,96 @@
+// Mount the signed application's actual home route. The network, translations,
+// state and links use local fixtures. Never fetch catalog images or user data.
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const {chromium}=require('playwright-core');
+const base=process.argv[2], read=file=>fs.readFileSync(path.join(base,file),'utf8');
+async function run(){
+ const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/google-chrome',headless:true});
+ const page=await browser.newPage({viewport:{width:390,height:810},locale:'zh-CN'});
+ const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error(e.stack)});
+ try{
+   await page.route('**/*',r=>r.request().url()==='https://local.example.org/'?
+     r.fulfill({contentType:'text/html',body:'<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"></head><body><div id="root"></div></body></html>'}):r.abort());
+   await page.goto('https://local.example.org/');
+   const main=read('static/js/main.e24b45fb.js'),cut=main.indexOf(',(()=>{"use strict";"function"!==typeof Object.hasOwn');
+   assert(cut>0);
+   await page.addStyleTag({content:read('static/css/main.8297eba6.css')+'\n'+read('jm-theme.css')});
+   await page.addScriptTag({content:read('jm-shelf.js')});
+   await page.addScriptTag({content:main.slice(0,cut)+';window.req=n})();'});
+   for(const name of ['3225.e010f57c','5957.775ac26d','5169.f3744612'])
+     await page.addScriptTag({content:read('static/js/'+name+'.chunk.js')});
+   await page.evaluate(()=>{
+     const R=req(9950),h=R.createElement,dom=req(17119),root=dom.createRoot(document.getElementById('root'));
+     const labels={'banner.latest':'最新','banner.hot_ranking':'熱門榜','banner.hanman':'韓漫','banner.single_book':'單本',
+       'comic.see_more':'查看更多','comic.no_more':'已显示全部','nav.home':'首頁','nav.categories':'分類','nav.forum':'評論區','nav.member':'個人中心'};
+     const t=k=>labels[k]||k;
+     const Link=({to,state,children,...attrs})=>h('a',{href:to,...attrs},children);
+     const cover='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="180" height="240"><defs><linearGradient id="sky" x2="0.6" y2="1"><stop stop-color="#65bde2"/><stop offset="1" stop-color="#ffd9bc"/></linearGradient></defs><path fill="url(#sky)" d="M0 0h180v240H0z"/><circle fill="#fff4d0" cx="116" cy="94" r="26"/><path fill="#618898" d="M0 183Q40 138 111 172T180 164V240H0"/><path fill="#34546b" d="M0 208Q44 215 123 189T180 192V240H0"/></svg>');
+     const books=['清晨的海岸','蓝色邮局','白云与风'].map((name,i)=>({id:40+i,name,author:'示例书目',category:{title:'更新'}}));
+     const state={main:{mainList:[{id:'33',type:'promote',title:'本周更新',content:books},{id:'34',type:'promote',title:'最新上架',content:books}],latestList:{list:[],total:1}},blogs:{homeBlogsList:{}},hotUpdate:{},member:{unread:{},favoriteList:{}}};
+     const config={hostReady:true,setting:{},logined:false,defaultCoverImg:cover};
+     const mods={
+       9950:R,44414:req(44414),89379:req(89379),62496:req(62496),78885:req(78885),60497:req(60497),
+       65471:{A:child=>({className,sx})=>h('svg',{className,style:sx,fill:'currentColor',width:24,height:24,viewBox:'0 0 24 24'},child)},
+       67818:{Bd:()=>({t})},27375:{N_:Link,zy:()=>location},
+       43372:{Wx:()=>({inView:false})},63751:{Hq:()=>({today:'周三'}),_2:()=>4,g9:()=>({items:[]}),S5:()=>null},
+       81941:{G:f=>f(state),j:()=>()=>Promise.resolve()},59963:{H:()=>({config})},
+       25733:{hL:()=>0,Zt:()=>undefined,Sn:()=>'',Ot:[]},74760:{q:()=>({}),A:()=>null},
+       47271:{hz:()=>[]},82398:{P:{span:'span',div:'div'}},18808:{bs:()=>()=>{}},
+       76470:{x:{}},56455:{A:()=>null},59491:{A:()=>null},67443:{A:()=>h('span',null,'♥')}
+     };
+     const stub=new Proxy({},{get:()=>()=>null});
+     const use=id=>mods[id]||stub;use.d=req.d;use.r=req.r;use.n=req.n;
+     for(const id of [1673,37493,73551,86103,83679,23297,77551,91348,98692,95167,3379,79196,74264,49715,41937,95688,15169]){
+       const out={};req.m[id]({},out,use);mods[id]=out;
+     }
+     sessionStorage.setItem("state","true");
+     window.renderFixture=mode=>dom.flushSync(()=>root.render(mode==='home'?h(mods[15169].default):h(JMPlus.Settings,{R,Link,filters:mode==='settings'})));
+     renderFixture('home');
+   });
+   await page.locator('.jm-home-section').first().waitFor({timeout:5000});
+   await page.evaluate(()=>document.fonts.ready);
+   const links=page.locator('.jm-home-shortcuts a');
+   assert.deepEqual(await links.evaluateAll(nodes=>nodes.map(a=>a.getAttribute('href'))),['/categories','/categories?slug=doujin&sort=mv','/categories?slug=hanman','/categories?slug=single','/novels?filter=','/?jm=love']);
+   assert.equal(await page.locator('.jm-choices,.jb-entry,.jm-lists,.jm-tools,[role=switch]').count(),0);
+   assert.doesNotMatch(await page.locator('body').innerText(),/离线书架|下载管理|关注作者|黑名单|屏蔽 AI|屏蔽 NTR/);
+   console.log('PASS Home: navigation contains only six shortcuts, no tools, filters or empty placeholder');
+   for(const width of [320,350,390,430]){
+     await page.setViewportSize({width,height:810});
+     for(const dark of [true,false]){
+       await page.evaluate(dark=>document.documentElement.classList.toggle('dark',dark),dark);
+       await page.waitForTimeout(180);
+       const result=await page.evaluate(()=>{
+         const one=s=>document.querySelector(s),bounds=e=>e.getBoundingClientRect();
+         const menu=one('.jm-home-shortcuts'),first=one('.jm-home-section');
+         const layers=[one('.jm-home-feed'),one('.pull-to-refreshify__body'),menu,first];
+         const rects=[...menu.querySelectorAll('a')].map(bounds);
+         return {adjacent:menu.nextElementSibling===first,gap:bounds(first).top-bounds(menu).bottom,
+           titleGap:bounds(first.querySelector('p')).top-bounds(menu).bottom,
+           overflow:document.documentElement.scrollWidth-innerWidth,
+           buttons:rects.every((r,i)=>r.left>=0&&r.right<=innerWidth&&r.height>=44&&(!i||r.left>=rects[i-1].right-.5)),
+           layers:layers.map(el=>getComputedStyle(el).backgroundColor),
+           canvas:getComputedStyle(one('.jm-home')).backgroundImage.includes('gradient'),
+           frost:getComputedStyle(menu.firstElementChild).backdropFilter.includes('blur')};
+       });
+       console.log('Home metrics',width,dark,result);
+       if(width===390&&process.env.JM_SHOTS)await page.screenshot({path:path.join(process.env.JM_SHOTS,dark?'home-dark.png':'home-light.png')});
+       assert.ok(result.adjacent&&Math.abs(result.gap)<2&&result.titleGap>=0&&result.titleGap<45);
+       assert.ok(result.overflow<=1&&result.buttons&&result.canvas&&result.frost);
+       assert.ok(result.layers.every(x=>x==='rgba(0, 0, 0, 0)'));
+     }
+   }
+   console.log('PASS Home: shared transparent backgrounds and first section immediately below categories, 320/350/390/430px × light/dark');
+   for(const mode of ['profile','settings']){
+     await page.evaluate(m=>renderFixture(m),mode);
+     const body=await page.locator('body').innerText();
+     assert.match(body,/离线书架 · 下载管理/);assert.match(body,/关注作者/);assert.match(body,/黑名单/);
+     assert.equal(await page.locator('.jm-content-prefs button').count(),mode==='settings'?2:0);
+   }
+   await page.evaluate(()=>renderFixture('home'));
+   await page.locator('.jm-home-shortcuts').waitFor({timeout:3000});
+   assert.equal(await page.locator('.jm-choices,.jm-lists,.jm-content-prefs').count(),0);
+   assert.deepEqual(errors,[]);
+   console.log('PASS Home: personal tools remain available, returning to home does not restore the removed panel');
+ }finally{await browser.close()}
+}
+run().catch(e=>{console.error(e);process.exitCode=1});

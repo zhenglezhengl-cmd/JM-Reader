@@ -6,13 +6,13 @@
 
 <p align="center">Follow favorite authors and hide titles without losing your bookmarks.<br>An unofficial Android manga reader based on JMComic3. For adults only.</p>
 
-JMComic 1 installs as a separate app named **JMComic**. Keep the old installation for its local data. Sign in again in the new app.
+Install JMComic 2 over version 1 to keep your data. Both use the same package ID and signing certificate.
 
 <p align="center">
-  <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v1/JMComic-1.apk"><img src="./docs/images/download-2.svg" width="288" alt="Download Android APK · 1"></a>
+  <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2/JMComic-2.apk"><img src="./docs/images/download-2.svg" width="288" alt="Download Android APK · 2"></a>
 </p>
 
-<p align="center"><a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v1/JMComic-1.apk"><b>APK · 5.40 MiB</b></a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v1/JMComic-1.zip">ZIP</a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v1">1 release</a>　·　<a href="./v1/SHA256SUMS.txt">SHA-256</a></p>
+<p align="center"><a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2/JMComic-2.apk"><b>APK · 5.40 MiB</b></a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2/JMComic-2.zip">ZIP</a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2">2 release</a>　·　<a href="./v2/SHA256SUMS.txt">SHA-256</a></p>
 
 <p align="center">
   <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/latest"><img src="https://img.shields.io/github/v/release/zhenglezhengl-cmd/JM-Reader?style=flat&amp;label=Release&amp;labelColor=363636&amp;color=131313" alt="Release"></a>
@@ -20,7 +20,9 @@ JMComic 1 installs as a separate app named **JMComic**. Keep the old installatio
   <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/stargazers"><img src="https://img.shields.io/github/stars/zhenglezhengl-cmd/JM-Reader?style=flat&amp;label=Stars&amp;labelColor=363636&amp;color=131313" alt="Stars"></a>
 </p>
 
-## Version 1 · Resume reading and manage downloads
+## Version 2 · A simpler home screen
+
+Book lists now follow the six categories directly. The category bar shares the page background in both themes. Open Profile for the offline shelf, downloads, followed authors and blocklist.
 
 If a page fails to load, the enhanced and offline readers keep your last working position. Resume a downloaded chapter from the offline shelf. Search by title, chapter or ID, or filter by status. Batch controls apply only to the results. Select All skips existing downloads. Returning from a title preserves your favorites search, filters and title order.
 
@@ -36,7 +38,7 @@ Interrupted downloads resume when connectivity returns while the app is running.
 
 ## Download chapters and read offline
 
-Tap **下载** on a book page and choose chapters. Open **离线书架** from Home, Profile or the startup network screen to pause, resume by page, repair missing pages or read completed chapters. Only download content you have permission to save. Keep the app in the foreground. Downloads stay in the app under the current account. Uninstalling or clearing app data removes them.
+Tap **下载** on a book page and choose chapters. Open **离线书架** from Profile or the startup network screen to pause, resume by page, repair missing pages or read completed chapters. Only download content you have permission to save. Keep the app in the foreground. Downloads stay in the app under the current account. Uninstalling or clearing app data removes them.
 
 Tap **增强阅读** in the reader for position restore, adaptive preloading, image retries, route selection, immersive mode and landscape spreads. The temporary cache defaults to 128 MB and seven days. Clearing it leaves manual downloads intact.
 
@@ -57,10 +59,10 @@ Tap **＋ 关注** on a book page to follow its author. Tap their name in **关�
 
 Download the APK or extract the backup ZIP and verify the checksum. The package ID and signing certificate changed in 1. It can coexist with older releases and the preview. Keep the previous app and its data to retain local downloads, progress and settings.
 
-For slow connections, open your profile and try **直连优选** for API routes, then **图片优选** for images. Turn off any network accelerator first to test direct access. The app compares existing routes. It adds no mainland China servers. Release 1 passed 305 offline checks and Chromium tests. Physical Android devices and mainland Chinese carrier networks remain untested.
+For slow connections, open your profile and try **直连优选** for API routes, then **图片优选** for images. Turn off any network accelerator first to test direct access. The app compares existing routes. It adds no mainland China servers. Release 2 passed 306 offline checks and Chromium tests. Physical Android devices and mainland Chinese carrier networks remain untested.
 
 If JMComic helps you manage your library, consider starring the project. [Report an issue](https://github.com/zhenglezhengl-cmd/JM-Reader/issues) with the app version, Android version, network type and steps to reproduce. Remove account details and reading history first. The Assets badge counts downloads of all release files, including archives and patches.
 
-[Latest release](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/latest) · [Patch and tests](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v1/JMComic-1-patch.zip) · [Release history and credits](./README.md)
+[Latest release](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/latest) · [Patch and tests](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2/JMComic-2-patch.zip) · [Release history and credits](./README.md)
 
 Published by [zhenglezhengl-cmd](https://github.com/zhenglezhengl-cmd). Based on [JMComic3-APK-NO-Ads](https://github.com/Tom6814/JMComic3-APK-NO-Ads/releases/tag/v2.1.15), maintained by Tom6814 and contributors. [Upstream MIT license](./UPSTREAM-LICENSE.txt) © 2026 Silver whale.
