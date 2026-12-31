@@ -91,7 +91,7 @@
     return outOfSpace(e)?"空间不足，请释放存储空间后继续":
       ({offline:"网络断开，联网后可继续",access:"请检查登录和章节阅读权限",empty:"未获取到可读图片",address:"图片地址不可用",
        storage:"离线存储不可用，请检查可用空间",change:"章节内容已变更，请删除旧任务后重新下载",
-       large:"单张图片过大",timeout:"请求超时",decode:"图片损坏，请重新下载",route:"暂时没有可用的备用图片线路",
+       limited:"图片请求过于频繁，稍后重试",large:"单张图片过大",timeout:"请求超时",decode:"图片损坏，请重新下载",route:"暂时没有可用的备用图片线路",
        busy:"请等网络连接完成后再试",missing:"本地缺页，请在下载管理中修复"}[e?.message]||"读取失败，请检查线路或可用空间后重试");
   }
   const configInt=(name,values,defaultValue)=>{try{const n=Number(localStorage.getItem(name)??defaultValue);return values.includes(n)?n:defaultValue}catch{return defaultValue}};
@@ -109,7 +109,7 @@
     cfg=g;client=c;path=p;render=paint;
     const next=g.logined?(id(g.memberInfo?.uid)||"pending"):"guest";
     if(owner===next)return;
-    if(owner!==null){gen++;running?.abort();dismiss()}
+    if(owner!==null){gen++;running?.abort();if(layer?.jmOwner&&returnTo)returnTo();else dismiss()}
     owner=next;epoch++;tasks=new Map();tmp=new Map();current=null;recovered.clear();
     loaded=null;cacheReady=false;
     if(W.indexedDB)load().catch(()=>{});
@@ -249,6 +249,7 @@
         const res=await cap.nativePromise("CapacitorHttp","get",{url:u.href,disableRedirects:true,
           responseType:"arraybuffer",connectTimeout:6500,readTimeout:14000});
         check(request);
+        if([401,403,429].includes(res?.status))throw Error(res.status===429?"limited":"access");
         if(res?.status!==200||typeof res.data!=="string")throw Error("image");
         if(res.data.length>32*MB)throw Error("large");
         const raw=atob(res.data),buf=new Uint8Array(raw.length);
@@ -256,7 +257,8 @@
         return new Blob([buf],{type:"application/octet-stream"});
       }
       check(request);
-      if(r.status!==200)throw Error("image");
+      if([401,403,429].includes(r.status)){r.body?.cancel?.()?.catch(()=>{});throw Error(r.status===429?"limited":"access")}
+      if(r.status!==200){r.body?.cancel?.()?.catch(()=>{});throw Error("image")}
       if(Number(r.headers.get("Content-Length"))>24*MB)throw Error("large");
       return await r.blob();
     });
@@ -311,7 +313,7 @@
       signal.addEventListener("abort",finish,{once:true});
     });
   }
-  async function pageBlob(t,m,i,signal,temporary=false){
+  async function pageBlob(t,m,i,signal,temporary=false,tries=3){
     const k=cacheKey(t,m,i),v=gen;
     check(signal);
     // Only use a completed download from the same account and the same
@@ -336,15 +338,15 @@
         await discardCached(k);
       }
     }
-    for(let attempt=0;attempt<3;attempt++){
+    for(let attempt=0;attempt<tries;attempt++){
       check(signal);if(W.navigator?.onLine===false)throw Error("offline");
       try{
         const b=await validated(await bytes(m.pages[i].url,signal),signal);
-        if(temporary)await remember(k,b,v).catch(()=>{});
+        check(signal);if(temporary)await remember(k,b,v).catch(()=>{});
         return b;
       }catch(e){
         check(signal);
-        if(attempt===2||["address","large"].includes(e.message))throw e;
+        if(attempt+1>=tries||["address","large","access","limited"].includes(e.message))throw e;
         await waitRetry(350*(attempt+1),signal);
       }
     }
@@ -512,7 +514,7 @@
     viewId++;
     if(layer&&screen==="list")shelfTop=layer.scrollTop;
     dispose?.();dispose=null;redraw=null;returnTo=null;
-    if(layer){layer.replaceChildren();layer.className="jb";layer.scrollTop=0}
+    if(layer){layer.jmOwner=null;layer.replaceChildren();layer.className="jb";layer.scrollTop=0}
   }
   function dismiss(){
     if(!layer)return false;
@@ -796,7 +798,7 @@
     }
     return {rows,before:neighbor(-1),after:neighbor(1)};
   }
-  function reader(t,m,series,prev){
+  function reader(t,m,series,prev,route){
     const offline=!m,count=offline?t.count:m.pages.length;
     if(!count)return note("暂无图片");
     W.JMDoctor?.log(offline?"book":"read","open");
@@ -804,29 +806,105 @@
     layer.classList.add("jb-reader");
     const root=layer;
     let p=Math.min(count-1,Math.max(0,Number(pos.p)||0)),dual=configInt("jm.dual",[0,1],1),hidden=false,urls=[],readable=false;
+    root.jmOwner=route?.tag;
     let span=modes(innerWidth,innerHeight,dual),seq=0,nextData=null,restore=pos.f||0;
     const ctl=new AbortController(),signal=ctl.signal,pool=new Map();
     const idx=series?.findIndex(x=>x.c===t.c)??-1;
     let next=idx<0?null:series[idx+1],prior=idx>0?series[idx-1]:null;
     let beforeHint="",afterHint="";
+    // Keep a bounded working set of compressed pages, never a chapter of decoded images.
+    let alternate=null,alternateUntil=0;
+    function dropPage(i){
+      const entry=pool.get(i);
+      if(!entry)return;
+      pool.delete(i);entry.ctl.abort();
+    }
+    function purge(){
+      for(const i of pool.keys())dropPage(i);
+      alternate?.ctl.abort();alternate=null;
+    }
+    function trim(){
+      const budget=(W.navigator?.deviceMemory<=3?10:24)*MB;
+      let bytes=0;
+      for(const i of [...pool.keys()].sort((a,b)=>Math.abs(a-p)-Math.abs(b-p))){
+        const entry=pool.get(i);
+        if(!entry)continue;
+        const visible=i>=p&&i<p+span;
+        if(!visible&&(bytes+entry.size>budget||i<p-1||i>=p+span+2||entry.pending&&i<p))dropPage(i);
+        else bytes+=entry.size;
+      }
+    }
+    function discardDistant(){
+      // In-flight prefetches that have become visible are promoted, not started twice.
+      for(const [i,v] of pool)if(i<p||i>=p+span){
+        if(v.pending||i<p-1||i>=p+span+2)dropPage(i);
+      }
+      if(alternate){alternate.ctl.abort();alternate=null}
+      trim();
+    }
     const swap=async()=>{
-      const before=m,alt=await nextOrigin(m,signal);
+      const before=m,cursor=seq,alt=await nextOrigin(m,signal);
       check(signal);
+      if(cursor!==seq||m!==before)return;
       if(!alt.pages.some((v,i)=>v.url!==before.pages[i].url))throw Error("route");
-      W.JMDoctor?.log("read","route");m=alt;pool.clear();await display(p,readable?fraction():restore);if(!signal.aborted)note("已切换本章图片线路");
+      W.JMDoctor?.log("read","route");m=alt;purge();await display(p,readable?fraction():restore);
+      if(!signal.aborted)note("已切换本章图片线路");
     };
+    const canSwitch=(i,src)=>{
+      const url=origin(src.pages[i].url);
+      return W.JMReading.value("autoLine")===0&&!W.JMPlus.imageHeld()&&W.navigator?.onLine!==false&&
+        Array.isArray(cfg.setting?.app_shunts)&&cfg.setting.app_shunts.length>1&&url&&!url.search&&!url.hash&&
+        url.pathname.startsWith("/media/photos/")&&url.origin===origin(src.pages[0].url)?.origin;
+    };
+    async function fetchPage(i,entry){
+      const own=entry.ctl.signal;
+      if(offline)return get(await db(),"pages",t.key+"/"+i);
+      const src=m,eligible=canSwitch(i,src);
+      try{return await pageBlob(t,src,i,own,true,eligible?1:3)}
+      catch(error){
+        check(own);
+        if(!eligible||!canSwitch(i,src)||["offline","access","limited","address","large","stopped"].includes(error?.message))throw error;
+        if(i<p||i>=p+span||document.hidden)throw error;
+        if(m===src&&!alternate&&Date.now()>=alternateUntil){
+          const controller=new AbortController(),work={ctl:controller,src};
+          alternate=work;
+          work.promise=net.timed(4600,controller.signal,s=>nextOrigin(src,s)).catch(()=>{
+            if(alternate===work)alternateUntil=Date.now()+15000;
+            return null;
+          }).finally(()=>{if(alternate===work)alternate=null});
+        }
+        const dest=m!==src?m:alternate?.src===src?await alternate.promise:null;
+        check(own);
+        if(!canSwitch(i,src))throw error;
+        if(!dest||dest.pages[i].url===src.pages[i].url)return pageBlob(t,src,i,own,true,2);
+        const file=await pageBlob(t,dest,i,own,true,1);
+        check(own);
+        if(m===src&&canSwitch(i,src)){
+          // Only a successfully decoded visible image can promote the fallback.
+          m=dest;W.JMDoctor?.log("read","route");
+        }
+        return file;
+      }
+    }
     function getPage(i){
       if(!pool.has(i)){
-        const job=offline?db().then(d=>get(d,"pages",t.key+"/"+i)):pageBlob(t,m,i,signal,true);
-        pool.set(i,job);
-        job.catch(()=>{if(pool.get(i)===job)pool.delete(i)});
+        const entry={ctl:new AbortController(),size:0,pending:true};
+        pool.set(i,entry);
+        entry.job=fetchPage(i,entry).then(file=>{
+          check(entry.ctl.signal);
+          entry.pending=false;entry.size=file?.size||0;trim();
+          return file;
+        }).catch(e=>{if(pool.get(i)===entry)pool.delete(i);throw e});
       }
-      return pool.get(i);
+      return pool.get(i).job;
     }
     const fraction=()=>Math.max(0,book.scrollTop/Math.max(1,book.scrollHeight));
     // Never bookmark a loading placeholder, an error message or a partial spread.
     function record(){if(readable&&!signal.aborted)savePos(t.key,p,fraction())}
-    function free(){for(const u of urls)URL.revokeObjectURL(u);urls=[]}
+    function free(){
+      for(const canvas of book.querySelectorAll("canvas")){canvas.width=0;canvas.height=0}
+      for(const img of book.querySelectorAll("img"))img.removeAttribute("src");
+      for(const u of urls)URL.revokeObjectURL(u);urls=[]}
     function toggle(){
       hidden=!hidden;root.classList.toggle("jb-immersive",hidden);
       if(!hidden)exitFull();
@@ -836,7 +914,7 @@
     function modeLabel(){showMode.textContent=dual?(span===2?"双页":"横屏双页"):"单页";showMode.setAttribute("aria-pressed",String(!!dual))}
     bar.append(showMode,btn("沉浸",toggle));
     const slider=el("input");slider.type="range";slider.min=1;slider.max=count;slider.setAttribute("aria-label","跳转页码");
-    const marker=el("span"),lt=btn("上一页",()=>move(-1)),rt=btn("下一页",()=>move(1));
+    const marker=el("span"),lt=btn("上一页",()=>controls.turn(-1)),rt=btn("下一页",()=>controls.turn(1));
     slider.onchange=()=>display(Number(slider.value)-1);
     const actions=wrap("jb-row",lt,marker,rt);
     if(!offline)actions.append(btn("换线",swap),btn("下载",async()=>{
@@ -881,11 +959,35 @@
       };
       redraw();
     }
+    if(!offline&&series?.length>1){
+      const select=el("select"),menu=el("label","目录 ▾","jb-toc");
+      select.setAttribute("aria-label","切换在线章节");
+      for(const row of series){
+        const opt=el("option",row.label);opt.value=row.c;opt.selected=row.c===t.c;select.append(opt);
+      }
+      select.onchange=async()=>{
+        const row=series.find(x=>x.c===select.value),revision=seq;
+        select.value=t.c;
+        if(!row||row.c===t.c)return;
+        select.disabled=true;
+        try{
+          const data=await fetchChapter(row,signal);
+          if(!signal.aborted&&revision===seq)reader(row,data,series,prev,route);
+        }catch(e){if(!signal.aborted&&revision===seq)note(explain(e))}
+        finally{select.disabled=false}
+      };
+      menu.append(select);actions.append(menu);
+    }
     foot.append(hint,slider,actions);layer.append(book,foot);
+    function cancelChapter(){nextData?.ctl.abort();nextData=null}
     function nextChapter(){
       if(!next)return null;
-      if(!nextData)nextData=fetchChapter(next,signal).catch(e=>{nextData=null;throw e});
-      return nextData;
+      if(!nextData){
+        const ctl=new AbortController(),request={ctl};
+        nextData=request;
+        request.job=fetchChapter(next,ctl.signal).catch(e=>{if(nextData===request)nextData=null;throw e});
+      }
+      return nextData.job;
     }
     async function move(direction){
       const change=direction>0?p+span>=count:p===0;
@@ -897,7 +999,7 @@
       }
       const request=seq;
       const data=offline?null:direction>0?await nextChapter():await fetchChapter(row,signal);
-      if(!signal.aborted&&request===seq)reader(row,data,series,prev);
+      if(!signal.aborted&&request===seq)reader(row,data,series,prev,route);
     }
     function resize(){
       const n=modes(innerWidth,innerHeight,dual);
@@ -906,7 +1008,7 @@
     }
     // Resume only the spread that actually failed while offline. Clear the
     // retry on navigation, manual retry or dismissal. Never jump back a page.
-    let pendingReconnect=false;
+    let pendingReconnect=false,marked=false;
     function reconnect(){
       if(offline||!pendingReconnect||document.hidden||signal.aborted||W.navigator?.onLine===false)return;
       display(p,restore);
@@ -923,7 +1025,8 @@
       slider.value=p+1;marker.textContent=(p+1)+(span===2&&p+1<count?"–"+(p+2):"")+" / "+count;
       boundaries();
       book.classList.toggle("jb-dual",span===2&&p+1<count);
-      for(const i of pool.keys())if(i<p-1||i>p+span+2)pool.delete(i);
+      if(p+span<count-1)cancelChapter();
+      discardDistant();
       const cells=Array.from({length:Math.min(span,count-p)},(_,j)=>{
         const box=wrap("jb-page",el("p","正在载入第 "+(p+j+1)+" 页…"));book.append(box);return box;
       });
@@ -933,7 +1036,7 @@
           const blob=await getPage(i);if(!valid())return;
           if(!blob)throw Error("missing");
           const img=el("img"),url=URL.createObjectURL(blob);urls.push(url);
-          img.alt="第 "+(i+1)+" 页";img.src=url;await img.decode();if(!valid())return;
+          img.alt="第 "+(i+1)+" 页";img.src=url;await net.timed(15000,signal,()=>img.decode());if(!valid())return;
           box.replaceChildren(img);
           if(blob.type!=="image/gif"){
             render(img,t.c,offline?t.scramble:m.scramble,offline?t.names[i]:m.pages[i].render);
@@ -942,7 +1045,7 @@
           return true;
         }catch(e){
           if(!valid())return;
-          W.JMDoctor?.failure(offline?"book":"read",e);pool.delete(i);
+          W.JMDoctor?.failure(offline?"book":"read",e);dropPage(i);
           if(!offline&&corrupt(e))discardCached(cacheKey(t,m,i));
           if(!offline&&(e.message==="offline"||W.navigator?.onLine===false))pendingReconnect=true;
           const reason=offline?"本地图片缺失或损坏，请返回书架修复缺页":
@@ -953,7 +1056,15 @@
       }));
       if(!valid())return;
       if(!results.every(Boolean)){reconnect();return}
-      book.scrollTop=book.scrollHeight*offset;readable=true;record();controls.turn(direction);controls.idle();
+      book.scrollTop=book.scrollHeight*offset;readable=true;record();controls.idle();
+      if(!marked){
+        marked=true;
+        W.JMWatch.mark(t.a,t.c);
+        if(route){
+          const old=W.JMShelf.cache("read"),items=old[t.a]||[];
+          if(!items.some(v=>String(v)===t.c))W.JMShelf.saveHistory("read",{...old,[t.a]:[...items,t.c]});
+        }
+      }
       if(tasks.get(t.key)?.state==="done"&&lastRead()!==t.key){
         try{localStorage.setItem(lastKey(),t.key)}catch{}
       }
@@ -964,19 +1075,20 @@
         nextChapter()?.catch(()=>{});
     }
     const step=d=>move(d).catch(e=>{if(!signal.aborted)note(explain(e))});
-    const controls=readerControls=W.JMReading.attach({root,book,bar,step,ready:()=>readable,toggle,
+    const controls=readerControls=W.JMReading.attach({root,book,bar,step,
+      classic:route?()=>route.classic(t):null,canTurn:d=>d>0?p+span<count||!!next:p>0||!!prior,ready:()=>readable,toggle,
       visible:()=>!hidden,hide:()=>{hidden=true;root.classList.add("jb-immersive")}});
     root.classList.add("jr-active");
-    const key=e=>{if(controls.busy()||e.target===slider||e.target?.tagName==="SELECT")return;if(e.key==="ArrowLeft")step(-1);if(e.key==="ArrowRight")step(1)};
-    const vol=e=>!controls.busy()&&step(e.detail?.direction==="up"?-1:1);
+    const key=e=>{if(controls.busy()||e.target===slider||e.target?.tagName==="SELECT")return;if(e.key==="ArrowLeft")controls.turn(-1);if(e.key==="ArrowRight")controls.turn(1)};
+    const vol=e=>!controls.busy()&&controls.turn(e.detail?.direction==="up"?-1:1);
     let timer;
     book.onscroll=()=>{clearTimeout(timer);timer=setTimeout(record,180)};
     W.addEventListener("resize",resize);W.addEventListener("keydown",key);W.addEventListener("volumeKeyPressed",vol);
-    const onVisibility=()=>{if(document.hidden)record();else reconnect()};
+    const onVisibility=()=>{if(document.hidden){record();cancelChapter();for(const i of pool.keys())if(i<p||i>=p+span)dropPage(i)}else reconnect()};
     if(!offline)W.addEventListener("online",reconnect);
     document.addEventListener("visibilitychange",onVisibility);
     W.addEventListener("pagehide",record);
-    dispose=()=>{clearTimeout(timer);record();controls.dispose();readerControls=null;ctl.abort();free();pool.clear();exitFull();
+    dispose=()=>{clearTimeout(timer);record();controls.dispose();readerControls=null;ctl.abort();cancelChapter();purge();free();exitFull();
       W.removeEventListener("online",reconnect);
       document.removeEventListener("visibilitychange",onVisibility);
       W.removeEventListener("resize",resize);W.removeEventListener("keydown",key);W.removeEventListener("volumeKeyPressed",vol);W.removeEventListener("pagehide",record)};
@@ -986,12 +1098,60 @@
     const rows=chapters(book,a);
     return rows.map(x=>({...x,key:pageKey(a,x.c)}));
   }
-  function online(book,a,c,data){
+  function online(book,a,c,data,route){
     try{
       if(!id(a)||!id(c)||blocked(book)||book?.series?.some?.(x=>id(x?.id)===String(c)&&blocked(x)))throw Error("access");
-      const list=family(book,a),row=list.find(x=>x.c===String(c))||{a:id(a),c:id(c),key:pageKey(a,c),title:clean(book.name||data.name),label:clean(data.name)||"章节",sort:1};
-      const m=manifest(row,data);mainReader?.record();reader(row,m,list,null);
+      const list=family(book,a),row=list.find(x=>x.c===String(c))||{a:id(a),c:id(c),key:pageKey(a,c),title:clean(book?.name||data.name),label:clean(data.name)||"章节",sort:1};
+      const m=manifest(row,data);mainReader?.record();reader(row,m,list,route?.close||null,route);return true;
     }catch(e){W.JMDoctor?.failure("read",e);view("error","增强阅读");note(explain(e))}
+  }
+  function useUnified(R,book,a,c,data,pages,navigate,loaded){
+    const [classic,set]=R.useState(()=>W.JMReading.value("engine")===1);
+    const [failed,fail]=R.useState("");
+    const route=String(a)+"/"+String(c),key=pageKey(a,c);
+    const eligible=!!(id(a)&&id(c)&&!blocked(book)&&!blocked(data)&&String(data?.id)===String(c)&&
+      pages.length&&Array.isArray(data?.images)&&!book?.series?.some?.(row=>String(row.id)===String(c)&&blocked(row)));
+    const active=!classic&&failed!==key&&eligible&&loaded;
+    const writeEngine=v=>{try{localStorage.setItem("jm.reading.engine",String(v))}catch{}};
+    function openClassic(row){
+      dismiss();writeEngine(1);set(true);
+      if(row.c!==String(c))navigate("/comic/detail/read?id="+row.a+"&readId="+row.c+"&subEpisode="+row.sort,{replace:true});
+    }
+    R.useLayoutEffect(()=>{
+      if(!active)return;
+      const tag={};
+      const close=()=>{
+        dismiss();
+        if(Number(W.history?.state?.idx)>0)navigate(-1);
+        else navigate("/comic/detail?id="+a+"&readId="+c,{replace:true});
+      };
+      if(!online(book,a,c,data,{tag,close,classic:openClassic})){
+        if(layer&&screen==="error")dismiss();
+        fail(key);return;
+      }
+      return ()=>{if(layer?.jmOwner===tag)dismiss()};
+    },[active,route,key]);
+    return {active,open(){
+      if(!eligible||failed===key){online(book,a,c,data);return}
+      mainReader?.record();writeEngine(0);set(false);
+    }};
+  }
+  // A legacy list may skip hundreds of positions in one jump. Release detached
+  // speculative image requests, and never start one behind the shared reader.
+  function warm(items,range,amount){
+    if(!amount||layer||document.hidden)return;
+    const pending=[],start=range.endIndex+1;
+    const run=()=>{
+      if(layer||document.hidden)return;
+      for(let i=start;i<Math.min(items.length,start+Math.min(2,amount));i++){
+        const src=items[i]?.image;
+        if(!origin(src))continue;
+        const img=new Image();img.fetchPriority="low";img.decoding="async";
+        pending.push(img);img.src=src;
+      }
+    };
+    const timer=setTimeout(run,180);
+    return ()=>{clearTimeout(timer);for(const img of pending)if(!img.complete)img.removeAttribute("src")};
   }
   const retries=new WeakMap();
   function retry(img,src){
@@ -1064,7 +1224,7 @@
         record:()=>{record();followInput=false;clearTimeout(settle)},
         ready:(c,n)=>{
           if(layer||!followInput||session!==epoch||String(c)!==String(chapter))return;
-          if(active){later();return}
+          W.JMWatch.mark(album,chapter);if(active){later();return}
           if(tries>limit&&(!vertical||n===index)){tries=1;frame=requestAnimationFrame(restore)}
         }
       };
@@ -1083,7 +1243,7 @@
       };
     },[album,chapter,data?.id,pages.length,vertical]);
   }
-  W.JMBooks={usePosition,pageReady:(c,n)=>mainReader?.ready(c,n),positionInput:()=>mainReader?.interact(),
+  W.JMBooks={usePosition,useUnified,warm,pageReady:(c,n)=>mainReader?.ready(c,n),positionInput:()=>mainReader?.interact(),
     bind,kick,back,picker,library,openFromStart,online,preloads,retry,
     checkStorage:async()=>transaction(await db(),["tasks","pages"],false,(t,p)=>{t.count();return p.count()}),
     backupOwner:()=>owner,occupied:()=>!!layer,savePos,readPos,pageKey};

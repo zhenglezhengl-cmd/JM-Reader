@@ -1,5 +1,6 @@
 """Narrow edits on the post-Fix3 bundle. Check every JSX source range before replacing it."""
 import hashlib,json
+from release_version import VERSION
 from mono import web as previous
 from patch import SRC,one,span
 
@@ -30,6 +31,8 @@ def home(s):
         children:(0,C.jsx)("div",{className:"flex justify-around p-2 my-2 shadow-lg m-auto rounded-2xl",
           children:(window.JMReading?.arrange(m)||m).map(e=>(0,C.jsxs)(r.N_,{to:e.link,state:{from:"/"},className:"flex flex-col items-center pt-2",
             children:[e.icon,(0,C.jsx)("span",{children:e.label})]},e.link))})})};''')
+    s=one(s,'return(0,C.jsx)("nav",{className:"jm-home-shortcuts','if(window.JMStudio.hideMenu().length===6)return null;return(0,C.jsx)("nav",{className:"jm-home-shortcuts')
+    s=one(s,'list:Ge,setting:D','list:window.JMStudio.blocks(Ge),setting:D')
     s=one(s,'className:"h-full dark:bg-bk"','className:"jm-home"')
     s=one(s,'renderText:w.S5,className:"overflow-y-visible"','renderText:w.S5,className:"jm-home-feed overflow-y-visible"')
     s=one(s,'{ref:ke,children:(0,C.jsx)(I.A,{title:"new"','{ref:ke,className:"jm-home-latest",children:(0,C.jsx)(I.A,{title:"new"')
@@ -93,7 +96,7 @@ def extra(k,s):
         s=span(s,',L=null===g||void 0===g||null===(t=g.link)', ';return(0,K.jsx)(K.Fragment','')
         s=span(s,'Array.isArray(y)&&y.map(((e,t)=>(0,K.jsxs)("li",','Array.isArray(_[2].setting)','')
         s=span(s,';const n=await h((0,wt.pC)({lang:s,ipcountry:s,v:c.ad_cache_version}', '},showSnackbar:u,setConfig:m','')
-        s=one(s,'children:["v","2.1.15"]','children:["v","5"]')
+        s=one(s,'children:["v","2.1.15"]','children:["v","'+VERSION+'"]')
         s=one(s,'children:[(0,K.jsx)("ul",{className:"pt-1 text-base"', 'children:[(0,K.jsx)(window.JMPlus.Settings,{R:i,Link:jmLink,filters:true}),(0,K.jsx)("ul",{className:"pt-1 text-base"')
     if k in ('9827','9630'):
         import re
@@ -116,12 +119,12 @@ def extra(k,s):
         s=one(s,'const J=(null===(e=H.record)','const jmBusy=window.JMPlus.useManual(i,L?.uid,()=>{if(w&&L)C((0,o.Ln)(L.uid))}),J=(null===(e=H.record)')
         s=one(s,'onClick:()=>O&&(async()=>{const e=await C((0,o.di)','disabled:jmBusy,onClick:()=>!jmBusy&&O&&(async()=>{const e=await C((0,o.di)')
         s=one(s,'disabled:!ee,onClick:()=>{ee&&(se?T(!0):E((0,a.A)((0,a.A)({},B),{},{watchAds:!0})))},','disabled:!ee||!se,onClick:()=>{if(ee&&se)T(!0)},')
-        s=one(s,'(0,v.jsxs)("div",{className:"grid grid-cols-2 gap-3 mt-2",children:[w?', '(0,v.jsx)(window.JMPlus.Settings,{R:i,Link:c.N_}),(0,v.jsxs)("div",{className:"grid grid-cols-2 gap-3 mt-2",children:[w?')
+        s=one(s,'(0,v.jsxs)("div",{className:"grid grid-cols-2 gap-3 mt-2",children:[w?', '(0,v.jsx)(window.JMPlus.Settings,{R:i,Link:c.N_,signOnly:true}),(0,v.jsxs)("div",{className:"grid grid-cols-2 gap-3 mt-2",children:[w?')
     return s
 
 def web(path,data):
     raw=previous(path,data)
-    if path=='assets/public/jm-shelf.js':return raw+b'\n' +one((SRC/'features.js').read_text(),'/* INCLUDE LISTS */',(SRC/'lists.js').read_text()).encode()+b'\n'+(SRC/'reliability.js').read_bytes()
+    if path=='assets/public/jm-shelf.js':return raw+b'\n' +one((SRC/'features.js').read_text(),'/* INCLUDE LISTS */',(SRC/'lists.js').read_text()).encode()+b'\n'+(SRC/'reliability.js').read_bytes().replace(b'@VERSION@', VERSION.encode())
     if path=='assets/public/jm-theme.css':return raw+b'\n'+(SRC/'features.css').read_bytes()
     if not path.startswith('assets/public/static/js/') or not path.endswith('.js'):return raw
     k=path.split('/')[-1].split('.')[0]
@@ -159,8 +162,8 @@ from reader import reader
 legacy_web=web
 def web(path,data):
     raw=legacy_web(path,data)
-    if path=='assets/public/jm-shelf.js':return raw+b'\n'+(SRC/'diagnostics.js').read_bytes()+b'\n'+(SRC/'gesture.js').read_bytes()+b'\n'+(SRC/'reading.js').read_bytes()+b'\n'+(SRC/'offline.js').read_bytes()+b'\n'+(SRC/'transfer.js').read_bytes()
-    if path=='assets/public/jm-theme.css':return raw+b'\n'+(SRC/'offline.css').read_bytes()+b'\n'+(SRC/'diagnostics.css').read_bytes()+b'\n'+(SRC/'glass.css').read_bytes()+b'\n'+(SRC/'reading.css').read_bytes()
+    if path=='assets/public/jm-shelf.js':return raw+b'\n'+(SRC/'diagnostics.js').read_bytes().replace(b'@VERSION@', VERSION.encode())+b'\n'+(SRC/'gesture.js').read_bytes()+b'\n'+(SRC/'reading.js').read_bytes()+b'\n'+(SRC/'offline.js').read_bytes()+b'\n'+(SRC/'transfer.js').read_bytes()+b'\n'+(SRC/'studio.js').read_bytes()+b'\n'+(SRC/'watch.js').read_bytes()+b'\n'+(SRC/'curl.js').read_bytes()
+    if path=='assets/public/jm-theme.css':return raw+b'\n'+(SRC/'offline.css').read_bytes()+b'\n'+(SRC/'diagnostics.css').read_bytes()+b'\n'+(SRC/'glass.css').read_bytes()+b'\n'+(SRC/'reading.css').read_bytes()+b'\n'+(SRC/'studio.css').read_bytes()
     if path.startswith('assets/public/static/js/') and path.endswith('.js'):
         return reader(path.split('/')[-1].split('.')[0],raw.decode()).encode()
     return raw

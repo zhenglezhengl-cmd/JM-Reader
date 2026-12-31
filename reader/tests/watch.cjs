@@ -1,0 +1,57 @@
+// Exercise the code from the package. All account, catalogue and clock events are local.
+const fs=require("node:fs"),path=require("node:path"),vm=require("node:vm"),assert=require("node:assert/strict");
+const src=fs.readFileSync(path.join(process.argv[2],"jm-shelf.js"),"utf8");
+const rows=new Map(),localStorage={getItem:k=>rows.get(k)??null,setItem:(k,v)=>rows.set(k,String(v))};
+const win={localStorage,Blob,AbortController,URL,console,navigator:{onLine:true,connection:{}},setTimeout,clearTimeout};win.window=win;
+const exportName="W.JMWatch={Panel,connect,mark}";
+assert(src.includes(exportName));
+vm.runInNewContext(src.replace(exportName,"W.JMWatch={Panel,connect,mark,scan,pending,get state(){return current}}"),win);
+const w=win.JMWatch;
+let occupied=false,hidden=false,ops=0,count=1,chapters=[1,2],skip=false,late,interrupt=false;
+win.JMBooks.occupied=()=>occupied;
+win.JMPlus.hidden=()=>hidden;
+const session=id=>({id,api:{path:k=>"https://api.example.org/"+k,client:{
+  async fetchGet(url,params,ok,fail,n,{signal}){
+    ops++;
+    assert.equal(signal.aborted,false);
+    if(url.endsWith("API_FAVORITE_LIST"))return ok({code:200,data:{list:skip?[]:[{id:21+params.page}],total:count}});
+    assert(url.endsWith("API_COMIC_DETAIL"));
+    if(interrupt)await new Promise(resolve=>late=resolve);
+    ok({code:200,data:{id:params.id,name:"fixture",series:chapters.map(i=>({id:String(100+i),sort:i}))}});
+  }}}});
+const get=id=>JSON.parse(rows.get("jm.fav.changes.1."+id)),scan=(force=true)=>w.scan(w.state,force);
+const activate=id=>{localStorage.setItem("jm.fav.changes.1."+id,JSON.stringify({on:true,page:1,books:{},when:0}));return w.connect(session(id),()=>true)};
+const pass=msg=>console.log("PASS Watch: "+msg);
+(async()=>{
+ let end=w.connect(session("42"),()=>true);
+ await scan();assert.equal(ops,0);end();
+ end=activate("42");
+ occupied=true;await scan(false);occupied=false;
+ win.navigator.connection.saveData=true;await scan(false);win.navigator.connection.saveData=false;
+ win.navigator.onLine=false;await scan();win.navigator.onLine=true;assert.equal(ops,0);
+ pass("opt-in, offline, reading and data saver gates");
+ await scan();assert.equal(ops,2);assert.equal(w.pending(w.state).length,0);assert.deepEqual(get(42).books[22].seen,["101","102"]);
+ pass("the first directory establishes a quiet baseline");
+ chapters.push(3,4);await scan();await scan();
+ assert.deepEqual(get(42).books[22].unread.map(c=>c.id),["103","104"]);
+ hidden=true;assert.equal(w.pending(w.state).length,0);hidden=false;
+ w.mark("22","103");assert.deepEqual(get(42).books[22].unread.map(c=>c.id),["104"]);
+ pass("only new chapters, no duplicate alerts, filtering and individual read state");
+ chapters=[1];await scan();skip=true;await scan();skip=false;
+ assert.equal(get(42).books[22].unread.length,1);
+ w.mark("22");assert.equal(w.pending(w.state).length,0);
+ pass("a truncated directory and a failed listing preserve records until explicit mark read");
+ chapters=[1,2,3,4,5];count=2;await scan();assert.equal(get(42).page,2);await scan();assert.equal(get(42).page,1);
+ assert.equal(get(42).books[23].unread.length,0);assert.equal(w.pending(w.state).length,1);
+ pass("rotation across pages and independent baselines for newly added titles");
+ const before=rows.get("jm.fav.changes.1.42");
+ interrupt=true;chapters.push(6);const pending=scan();
+ for(let i=0;i<15&&!late;i++)await new Promise(r=>setTimeout(r,2));
+ assert(late);end();end=activate("43");late();await pending;
+ assert.equal(before,rows.get("jm.fav.changes.1.42"));assert.equal(w.pending(w.state).length,0);
+ assert.deepEqual(get(43).books,{});end();
+ pass("late chapter responses cannot cross a session boundary");
+ rows.set("jm.fav.changes.1.43","broken");end=w.connect(session("43"),()=>true);
+ await scan();assert(w.state.bad);assert.equal(rows.get("jm.fav.changes.1.43"),"broken");end();
+ pass("preserve unreadable storage");
+})().catch(e=>{console.error(e);process.exit(1)});

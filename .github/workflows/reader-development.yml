@@ -2,7 +2,7 @@ name: JMComic Android checks
 on:
   push:
     branches: [dev/reader]
-    paths: ['reader/**', 'v1/**', 'v2/**', 'v3/**', 'v4/**', 'v5/**', 'v6/**', '.github/workflows/reader-development.yml']
+    paths: ['reader/**', 'v1/**', 'v2/**', 'v3/**', 'v4/**', 'v5/**', 'v6/**', 'v7/**', '.github/workflows/reader-development.yml']
 permissions:
   contents: read
 jobs:
@@ -23,6 +23,7 @@ jobs:
             v4
             v5
             v6
+            v7
       - name: Verify the published package, signer, label and alignment
         run: |
           set -euo pipefail
@@ -35,8 +36,9 @@ jobs:
           python3 reader/tests/verify.py v3/JMComic-3.apk --version 3 --code 3
           python3 reader/tests/verify.py v4/JMComic-4.apk --version 4 --code 4
           python3 reader/tests/verify.py v5/JMComic-5.apk --version 5 --code 5
-          apk=v6/JMComic-6.apk
-          echo "1c1a1efbba9c1df70bba74789f11b9b312814d3c6ea8dfe52e3b2f73c27a36cb  $apk" | sha256sum -c -
+          python3 reader/tests/verify.py v6/JMComic-6.apk --version 6 --code 6
+          apk=v7/JMComic-7.apk
+          echo "4bad2312e16d20d0abfbca2529a069f1b8bad45c13f789f4566280074a6bb7c6  $apk" | sha256sum -c -
           python3 reader/tests/upgrade.py "$apk"
           aapt dump badging "$apk" > "$RUNNER_TEMP/identity"
           grep -Fx "application-label:'JMComic'" "$RUNNER_TEMP/identity"
@@ -47,7 +49,7 @@ jobs:
           bash native/build.sh
           git diff --exit-code --stat native/classes2.dex
           python3 tests/signing.py
-          python3 tests/check.py ../v2.1.15/JM-Reader-2.1.15.apk ../v6/JMComic-6.apk
+          python3 tests/check.py ../v2.1.15/JM-Reader-2.1.15.apk ../v7/JMComic-7.apk
           python3 build.py ../v2.1.15/JM-Reader-2.1.15.apk "$RUNNER_TEMP/candidate.apk"
           python3 tests/upgrade.py "$RUNNER_TEMP/candidate.apk" --unsigned
       - name: Exercise the signed reader and settings in Chromium
@@ -60,7 +62,7 @@ jobs:
           fi
           fc-match 'sans-serif:lang=zh-cn'
           npm install --prefix "$RUNNER_TEMP/web" --no-audit --no-fund --ignore-scripts --no-package-lock --no-save playwright-core@1.54.2
-          unzip -q ../v6/JMComic-6.apk 'assets/public/*.js' 'assets/public/*.css' -d "$RUNNER_TEMP/web"
+          unzip -q ../v7/JMComic-7.apk 'assets/public/*.js' 'assets/public/*.css' -d "$RUNNER_TEMP/web"
           mkdir -p "$RUNNER_TEMP/screens"
           export JM_SHOTS="$RUNNER_TEMP/screens" NODE_PATH="$RUNNER_TEMP/web/node_modules" CHROME="$(command -v google-chrome)"
           node tests/home.cjs "$RUNNER_TEMP/web/assets/public"
@@ -85,5 +87,6 @@ jobs:
             v2.1.15
             v5
             v6
+            v7
       - name: Test Android in a clean virtual phone
         run: bash reader/tests/device.sh

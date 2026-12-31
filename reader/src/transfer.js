@@ -11,10 +11,10 @@
   const lists="jm.lists.v1",filters="jm.discovery.v1";
   const options=new Map(Object.entries({
     "jm.reading.turn":3,"jm.reading.dim":5,"jm.reading.night":3,"jm.reading.hide":3,
-    "jm.reading.preload":4,"jm.reading.tone":3,"jm.dual":2
+    "jm.reading.preload":4,"jm.reading.tone":4,"jm.reading.glass":3,"jm.reading.autoLine":2,"jm.reading.engine":2,"jm.dual":2
   }));
   function category(key,uid){
-    if(options.has(key)||["jm.shortcuts","jm.reader.layout",filters].includes(key))return "设置";
+    if(options.has(key)||["jm.shortcuts","jm.reader.layout","jm.home.blocks","jm.home.hidden","jm.accent",filters].includes(key))return "设置";
     if(key===lists)return "名单";
     if(uid!=="guest"&&["comic","novel"].some(k=>key==="jm.reader.stars.1."+k+"."+uid))return "置顶";
     const prefix="jm.pos."+uid+"/";
@@ -26,6 +26,7 @@
     const type=category(key,uid);
     expect(type);
     if(options.has(key))expect(Number.isInteger(value)&&value>=0&&value<options.get(key));
+    else if(["jm.home.blocks","jm.home.hidden","jm.accent"].includes(key))expect(W.JMStudio.valid(key,value));
     else if(key==="jm.shortcuts")expect(Array.isArray(value)&&value.length===6&&new Set(value).size===6&&
       value.every(i=>Number.isInteger(i)&&i>=0&&i<6));
     else if(key==="jm.reader.layout")expect(value==="list"||value==="grid");

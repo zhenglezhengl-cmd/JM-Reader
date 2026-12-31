@@ -134,6 +134,26 @@ async function run(){
    assert.equal(await links.nth(4).getAttribute("href"),"/?jm=love");
    assert.equal(await page.locator('.jm-choices,.jm-lists,.jm-content-prefs').count(),0);
    console.log("PASS Home: personal theme and category order are applied without adding tools");
+   await page.evaluate(()=>renderFixture('settings'));
+   const toggle=label=>page.getByText(label,{exact:true}).click({timeout:3000});
+   await toggle("阅读与外观");
+   await page.locator('select[aria-label="主题色"]').selectOption("3");
+   await page.locator('input[aria-label="自定义色值"]').fill("#fa2891");
+   await page.locator('select[aria-label="玻璃效果"]').selectOption("2");
+   assert.equal(await page.locator("html").getAttribute("data-jm-glass"),"2");
+   assert.equal(await page.evaluate(()=>document.documentElement.style.getPropertyValue("--js-rgb")),"250,40,145");
+   await toggle("首页分类排序");await page.getByRole("button",{name:"隐藏纯爱"}).click({timeout:3500});
+   await toggle("首页栏目");await page.getByRole("button",{name:"上移最新上架"}).click({timeout:3500});
+   await page.evaluate(()=>renderFixture('home'));
+   assert.equal(await links.count(),5);
+   assert.match(await page.locator('.jm-home-section').first().innerText(),/最新上架/);
+   await page.evaluate(()=>renderFixture('settings'));await toggle("首页栏目");
+   await page.getByRole("button",{name:"隐藏本周更新"}).click({timeout:3500});
+   assert.equal(await page.getByRole("button",{name:"隐藏最新上架"}).isDisabled(),true);
+   await page.evaluate(()=>renderFixture('home'));
+   assert.equal(await page.locator('.jm-home-section').count(),1);
+   assert.equal(await page.locator("html").getAttribute("data-jm-tone"),"3");
+   console.log("PASS Home: custom hex color, reduced transparency, shortcut hiding, section order and last visible section");
    assert.deepEqual(errors,[]);
    console.log('PASS Home: personal tools remain available, returning to home does not restore the removed panel');
  }finally{await browser.close()}

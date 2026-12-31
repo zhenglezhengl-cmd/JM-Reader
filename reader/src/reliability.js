@@ -1,7 +1,7 @@
 // JMComic. Keep diagnostic text strictly independent of exception details and user data.
 (()=>{
   "use strict";
-  const plus=window.JMPlus,net=window.JMNet,VERSION="6";
+  const plus=window.JMPlus,net=window.JMNet,VERSION="@VERSION@";
   const listeners=new Set(),events=[];
   let revision=0;
   function emit(){revision++;for(const f of listeners)f(revision)}
@@ -315,5 +315,5 @@
         btn("清空",()=>{events.length=0;msg("");emit()}),h("span",null,copy))));
   }
   plus.clearNetworkLog=()=>{events.length=0;emit()};
-  Object.assign(plus,{guard,report,Tools,useServices,manualImage,readerKey,resetImages});
+  Object.assign(plus,{guard,report,Tools,useServices,manualImage,readerKey,imageHeld:()=>held,resetImages});
 })();

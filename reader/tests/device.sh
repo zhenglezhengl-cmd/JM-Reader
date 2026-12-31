@@ -35,18 +35,18 @@ expect(){
  adb shell uiautomator dump /sdcard/view.xml >/dev/null && adb shell cat /sdcard/view.xml | grep -oE 'text="[^"]{1,80}"' | head -20 || :
  exit 1
 }
-if [ -f v6/JMComic-6.apk ]; then
-  adb install v5/JMComic-5.apk
+if [ -f v7/JMComic-7.apk ]; then
+  adb install v6/JMComic-6.apk
   start
   sleep 3
   expect MainActivity
-  adb install -r v6/JMComic-6.apk
-  adb shell dumpsys package "$app" | grep 'versionCode=6 '
+  adb install -r v7/JMComic-7.apk
+  adb shell dumpsys package "$app" | grep 'versionCode=7 '
   start
   sleep 5
   expect MainActivity
   test -z "$(adb logcat -b crash -d | grep -F "$app" || true)"
-  echo 'PASS Android signed upgrade 5 -> 6'
+  echo 'PASS Android signed upgrade 6 -> 7'
   adb uninstall "$app"
 fi
 # Use the same native modules, replacing only the WebView entry with a local test.
