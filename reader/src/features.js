@@ -252,6 +252,8 @@
     return running.has(String(id));
   }
   function Settings({R,compact=false,filters=false,Link}){
+    const [serial,redraw]=R.useState(0);
+    function refresh(){refreshOptions();refreshLists();window.JMReading.tone();redraw(n=>n+1)}
     const h=R.createElement,[notice,setNotice]=R.useState("");
     useChange(R);
     const id=same(session)?session.id:"";
@@ -271,8 +273,10 @@
         h("button",{type:"button",className:"jb-entry",onClick:()=>window.JMBooks.library()},"离线书架 · 下载管理"),
         !filters&&Link&&h(Link,{to:"/member?page=settings",className:"jr-link"},"内容筛选与阅读设置")),
       !compact&&h("h2",null,"关注与屏蔽"),h(Lists,{R,Link}),
-      !compact&&filters&&h(window.JMReading.Preferences,{R}),
-      !compact&&filters&&h(window.JMReading.HomeOrder,{R}),
+      !compact&&filters&&h(window.JMReading.Preferences,{R,key:"appearance"+serial}),
+      !compact&&filters&&h(window.JMReading.HomeOrder,{R,key:"order"+serial}),
+      !compact&&filters&&h(window.JMData.DeviceLock,{R}),
+      !compact&&filters&&h(window.JMData.Transfer,{R,refresh}),
       !compact&&h("h2",null,"版本与高级设置"),
       h(window.JMPlus.Tools,{R,compact,grouped:!compact}));
   }

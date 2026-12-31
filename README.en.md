@@ -6,13 +6,13 @@
 
 <p align="center">Follow favorite authors and hide titles without losing your bookmarks.<br>An unofficial Android manga reader based on JMComic3. For adults only.</p>
 
-Install JMComic 5 over version 1, 2, 3 or 4 to keep your data. All five versions use the same package ID and signing certificate.
+Install JMComic 6 over versions 1 through 5 to keep your data. All six versions use the same package ID and signing certificate.
 
 <p align="center">
-  <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v5/JMComic-5.apk"><img src="./docs/images/download-2.svg" width="288" alt="Download Android APK · 5"></a>
+  <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v6/JMComic-6.apk"><img src="./docs/images/download-2.svg" width="288" alt="Download Android APK · 6"></a>
 </p>
 
-<p align="center"><a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v5/JMComic-5.apk"><b>APK · 5.41 MiB</b></a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v5/JMComic-5.zip">ZIP</a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v5">5 release</a>　·　<a href="./v5/SHA256SUMS.txt">SHA-256</a></p>
+<p align="center"><a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v6/JMComic-6.apk"><b>APK · 5.42 MiB</b></a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v6/JMComic-6.zip">ZIP</a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v6">6 release</a>　·　<a href="./v6/SHA256SUMS.txt">SHA-256</a></p>
 
 <p align="center">
   <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/latest"><img src="https://img.shields.io/github/v/release/zhenglezhengl-cmd/JM-Reader?style=flat&amp;label=Release&amp;labelColor=363636&amp;color=131313" alt="Release"></a>
@@ -20,7 +20,13 @@ Install JMComic 5 over version 1, 2, 3 or 4 to keep your data. All five versions
   <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/stargazers"><img src="https://img.shields.io/github/stars/zhenglezhengl-cmd/JM-Reader?style=flat&amp;label=Stars&amp;labelColor=363636&amp;color=131313" alt="Stars"></a>
 </p>
 
-## Version 5 · Home and reader controls
+## Version 6 · App lock, local backups and connection recovery
+
+Under Profile → Settings, enable the optional system screen lock prompt. Enabling it restricts screenshots. Export reading preferences, follows, block lists, pins and comic page positions to a local plaintext JSON file. Keep this file private as it includes the account number. Preview changes before restoring to the same account. Existing page positions take priority. Downloads and login credentials stay out of the backup.
+
+Switching accounts or networks discards stale responses. Automatic preloading adapts to slow connections.
+
+## Home and reader controls
 
 Tap Home to return to the top. Reorder shortcuts and choose a theme in Settings. Enhanced and offline reading now support pinch and double-tap zoom, swipe gestures, dimming and warm night colors. Long press to inspect or save a page you have permission to keep.
 
@@ -65,10 +71,10 @@ Tap **＋ 关注** on a book page to follow its author. Tap their name in **关�
 
 Download the APK or extract the backup ZIP and verify the checksum. The package ID and signing certificate changed in 1. It can coexist with older releases and the preview. Keep the previous app and its data to retain local downloads, progress and settings.
 
-For slow connections, open your profile and try **直连优选** for API routes, then **图片优选** for images. Turn off any network accelerator first to test direct access. The app compares existing routes. It adds no mainland China servers. Release 5 passed 322 offline checks and Chromium tests. Physical Android devices and mainland Chinese carrier networks remain untested.
+For slow connections, open your profile and try **直连优选** for API routes, then **图片优选** for images. Turn off any network accelerator first to test direct access. The app compares existing routes. It adds no mainland China servers. Release 6 passed 337 offline checks and Chromium tests. Physical Android devices and mainland Chinese carrier networks remain untested.
 
 If JMComic helps you manage your library, consider starring the project. [Report an issue](https://github.com/zhenglezhengl-cmd/JM-Reader/issues) with the app version, Android version, network type and steps to reproduce. Remove account details and reading history first. The Assets badge counts downloads of all release files, including archives and patches.
 
-[Latest release](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/latest) · [Patch and tests](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v5/JMComic-5-patch.zip) · [Release history and credits](./README.md)
+[Latest release](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/latest) · [Patch and tests](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v6/JMComic-6-patch.zip) · [Release history and credits](./README.md)
 
 Published by [zhenglezhengl-cmd](https://github.com/zhenglezhengl-cmd). Based on [JMComic3-APK-NO-Ads](https://github.com/Tom6814/JMComic3-APK-NO-Ads/releases/tag/v2.1.15), maintained by Tom6814 and contributors. [Upstream MIT license](./UPSTREAM-LICENSE.txt) © 2026 Silver whale.

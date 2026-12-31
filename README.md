@@ -6,13 +6,13 @@
 
 <p align="center">关注喜欢的作者，隐藏不想看的作品。<br>基于 JMComic3 的非官方安卓漫画阅读器，原名 JM 阅藏。仅限成年人使用。</p>
 
-JMComic 5 沿用版本 1 至 4 的包名与签名，直接覆盖安装即可。请勿先卸载或清除数据。
+JMComic 6 沿用版本 1 至 5 的包名与签名，直接覆盖安装即可。请勿先卸载或清除数据。
 
 <p align="center">
-  <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v5/JMComic-5.apk"><img src="./docs/images/download-0.svg" width="288" alt="下载 Android APK · 5"></a>
+  <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v6/JMComic-6.apk"><img src="./docs/images/download-0.svg" width="288" alt="下载 Android APK · 6"></a>
 </p>
 
-<p align="center"><a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v5/JMComic-5.apk"><b>APK · 5.41 MiB</b></a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v5/JMComic-5.zip">备用 ZIP</a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v5">5 正式版</a>　·　<a href="./v5/SHA256SUMS.txt">校验值</a></p>
+<p align="center"><a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v6/JMComic-6.apk"><b>APK · 5.42 MiB</b></a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v6/JMComic-6.zip">备用 ZIP</a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v6">6 正式版</a>　·　<a href="./v6/SHA256SUMS.txt">校验值</a></p>
 
 <p align="center">
   <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/latest"><img src="https://img.shields.io/github/v/release/zhenglezhengl-cmd/JM-Reader?style=flat&amp;label=Release&amp;labelColor=363636&amp;color=131313" alt="Release"></a>
@@ -20,7 +20,15 @@ JMComic 5 沿用版本 1 至 4 的包名与签名，直接覆盖安装即可。�
   <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/stargazers"><img src="https://img.shields.io/github/stars/zhenglezhengl-cmd/JM-Reader?style=flat&amp;label=Stars&amp;labelColor=363636&amp;color=131313" alt="Stars"></a>
 </p>
 
-## 版本 5 · 首页与阅读体验
+## 版本 6 · 应用锁、备份和弱网恢复
+
+在「个人中心 → 设置」打开应用锁，切回前台时使用系统锁屏验证。开启后限制截图。
+
+在「备份与恢复」导出本机偏好、关注与屏蔽名单、当前身份的置顶及漫画页码。明文文件含账号编号，请妥善保管。导入时可先预览，已有进度优先保留本机记录。下载图片和登录凭据不随备份迁移。
+
+切换网络或账号时丢弃旧结果。自动预加载会根据网络状况减少请求，拖动阅读页时取消待执行的轻点。
+
+## 首页与阅读体验
 
 首页不再浮着遮挡封面的按钮，点底部首页回顶。在个人中心的设置里可调整分类顺序和主题色。增强阅读与离线阅读新增缩放、滑动翻页、亮度和夜间模式。长按可查看原图并保存有权保存的图片。
 
@@ -76,7 +84,7 @@ JMComic 5 沿用版本 1 至 4 的包名与签名，直接覆盖安装即可。�
 
 ## 安装与更新
 
-- **首次安装**　下载上方 APK，或解压备用 ZIP 后打开其中的 APK。请核对版本和 [SHA-256](./v5/SHA256SUMS.txt)。
+- **首次安装**　下载上方 APK，或解压备用 ZIP 后打开其中的 APK。请核对版本和 [SHA-256](./v6/SHA256SUMS.txt)。
 - **从旧版或预览版安装**　从版本 1 起使用新包名和新签名，可与旧版共存。请勿卸载旧版或清除数据。下载、阅读进度、关注、黑名单和偏好保留在旧版内。
 - **后续版本**　在个人中心点「检查更新」，或查看 [最新正式版](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/latest)。上方 Assets 统计所有版本的附件下载次数，包含 ZIP 和补丁。
 
@@ -84,7 +92,7 @@ JMComic 5 沿用版本 1 至 4 的包名与签名，直接覆盖安装即可。�
 
 在个人中心点 **直连优选**，等候复测完成，再点 **图片优选**。想测试不使用加速器的效果，请先关闭加速器。应用只测试现有线路，未新增大陆服务器。没有可用候选时会保留原线路。
 
-版本 5 已通过 322 项离线检查和 Chromium 模拟测试，尚未完成 Android 真机和中国大陆运营商网络实测。[更新说明](./v5/README.md) · [维护补丁与测试记录](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v5/JMComic-5-patch.zip) · [发布约定](./.github/RELEASING.md)
+版本 6 已通过 337 项离线检查和 Chromium 模拟测试，尚未完成 Android 真机和中国大陆运营商网络实测。[更新说明](./v6/README.md) · [维护补丁与测试记录](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v6/JMComic-6-patch.zip) · [发布约定](./.github/RELEASING.md)
 
 ## 参与反馈
 
@@ -173,7 +181,7 @@ JMComic 2.1.15 Fix3 · 黑白主题、自动选线和收藏修复
 | JMComic 2 安装包 | `d7303e6f05ea74da0f6bc1538a21880069e2fe9a785378bc08ebcf811fbdb5be` |
 | JMComic 3 安装包 | `a7436676d781c9f7b4e68433d7cd4eccd566276de8c0be2223544ec38a1e9989` |
 | JMComic 4 安装包 | `d8981451c36c604d5ed9eca9bdfbfeb2dba77cef2c7b68a2b7aedfd4015a0b8c` |
-| JMComic 5 安装包 | `701163339ae6b8429c327047b4953a5a94073520fe7ab26a832ab1403ae43e2c` |
+| JMComic 6 安装包 | `1c1a1efbba9c1df70bba74789f11b9b312814d3c6ea8dfe52e3b2f73c27a36cb` |
 | JMComic 1 至 5 签名证书 | `55c2cecb49badaf50f05a61a17db6d9b83ec04a2ac78765c7a6b4790a15a183a` |
 
 </details>

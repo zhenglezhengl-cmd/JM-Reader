@@ -177,10 +177,10 @@
     function tap(e){
       if(Date.now()<suppress||sheet||e.target.closest("button"))return;
       const x=e.clientX,y=e.clientY;
-      if(lastTap&&Math.hypot(lastTap.x-x,lastTap.y-y)<46&&ready()){
+      if(lastTap&&Date.now()-lastTap.at<300&&Math.hypot(lastTap.x-x,lastTap.y-y)<46&&ready()){
         clearTimeout(clickTimer);lastTap=null;scale(zoom>1?1:2,x,y);idle();return;
       }
-      clearTimeout(clickTimer);lastTap={x,y};
+      clearTimeout(clickTimer);lastTap={x,y,at:Date.now()};
       clickTimer=setTimeout(()=>{
         lastTap=null;if(closed||sheet)return;
         if(zoom===1&&(x<innerWidth*.24||x>innerWidth*.76))step(x<innerWidth*.24?-1:1);
@@ -190,8 +190,9 @@
     }
     const distance=([a,b])=>Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
     function start(e){
-      clearTimeout(hold);idle();
-      if(e.target.closest("button")||sheet)return;
+      clearTimeout(hold);clearTimeout(clickTimer);idle();
+      if(e.target.closest("button")||sheet){lastTap=null;return}
+      if(e.touches.length>2){cancel();return}
       const a=e.touches[0];
       if(e.touches.length===2){
         clearTimeout(clickTimer);lastTap=null;
@@ -208,7 +209,9 @@
         if(b){if(e.cancelable)e.preventDefault();scale(gesture.scale*distance(e.touches)/gesture.pinch,(a.clientX+b.clientX)/2,(a.clientY+b.clientY)/2)}
         return;
       }
-      if(a&&Math.hypot(a.clientX-gesture.x,a.clientY-gesture.y)>9)clearTimeout(hold);
+      if(a&&Math.hypot(a.clientX-gesture.x,a.clientY-gesture.y)>9){
+        lastTap=null;clearTimeout(hold);clearTimeout(clickTimer);
+      }
     }
     function end(e){
       const g=gesture;gesture=null;clearTimeout(hold);idle();
@@ -222,7 +225,9 @@
       if(Math.abs(d)<52||Math.abs(d)<1.6*Math.abs(vertical?dx:dy))return;
       suppress=Date.now()+400;clearTimeout(clickTimer);lastTap=null;step(d>0?1:-1);
     }
-    function cancel(){clearTimeout(hold);gesture=null}
+    function cancel(){clearTimeout(hold);clearTimeout(clickTimer);gesture=lastTap=null}
+    function suspend(){if(D.hidden){cancel();clearTimeout(auto)}else idle()}
+    D.addEventListener?.("visibilitychange",suspend);
     function turn(d){
       if(!d||value("turn")!==2||W.matchMedia?.("(prefers-reduced-motion: reduce)").matches)return;
       book.animate?.([{transform:"perspective(1100px) rotateY("+(-38*d)+"deg)",opacity:.55},
@@ -239,9 +244,9 @@
       if(zoom>1){scale(1,innerWidth/2,innerHeight/2);return true}
       return false;
     },dispose(){
-      closed=true;reset();clearTimeout(auto);
+      closed=true;reset();clearTimeout(auto);D.removeEventListener?.("visibilitychange",suspend);
       root.removeEventListener("pointerdown",idle,true);root.removeEventListener("keydown",idle,true);
     }};
   }
-  W.JMReading={value,Preferences,HomeOrder,arrange:items=>order().map(n=>items[n]),attach};
+  W.JMReading={tone,value,Preferences,HomeOrder,arrange:items=>order().map(n=>items[n]),attach};
 })();

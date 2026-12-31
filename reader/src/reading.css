@@ -74,3 +74,11 @@ html[data-jm-tone="2"].dark,html[data-jm-tone="2"] .dark{--jm-accent:#cdbaff;--j
 #root .jr-preferences li span{flex:1}
 #root .jr-preferences button{min-height:44px;min-width:48px;padding:6px 10px;color:var(--jm-accent);font-size:14px;font-weight:600}
 #root .jr-preferences button:disabled{color:var(--jm-sub);opacity:.55}
+#root .jt-lock summary span{float:right;font-weight:400;font-size:14px;color:var(--jm-sub)}
+#root :is(.jt-transfer,.jt-lock) :is(button,.jt-file){position:relative;display:inline-flex;align-items:center;
+  justify-content:center;box-sizing:border-box;min-height:44px;padding:8px 12px;margin:5px 6px 5px 0;
+  font-size:14px;font-weight:600;border-radius:15px;background:var(--jm-soft);color:var(--jm-accent);overflow:hidden}
+#root .jt-file input{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+#root .jt-file:focus-within{outline:2px solid var(--jm-accent)}
+#root .jt-preview{padding:14px 0;border-top:1px solid var(--jm-line);margin-top:8px}
+#root .jt-transfer p{overflow-wrap:anywhere}

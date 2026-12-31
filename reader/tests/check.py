@@ -47,6 +47,11 @@ def check(base,apk):
         app=after[0][1]['package'];assert app in (STABLE,PREVIEW,ORIGINAL)
         LABEL=label_for(app)
         before[0][1].update(versionName=VERSION,versionCode=VERSION_CODE)
+        from privacy import APP, GATE, classes
+        assert z.read('classes2.dex')==classes()
+        index=next(i for i,t in enumerate(before) if t[0]=='application')
+        before[index][1]['name']=APP
+        before.insert(index+1,('activity',dict(name=GATE,exported=0)))
         assert [(tag,{k:v.replace(ORIGINAL,app) if isinstance(v,str) else v for k,v in a.items()}) for tag,a in before]==after
         assert json.loads(z.read('assets/capacitor.config.json'))['appId']==app
         assert old.read('classes.dex')==z.read('classes.dex')
@@ -65,8 +70,8 @@ def check(base,apk):
                 a,b=struct.unpack('<HH',z.fp.read(4))
                 assert (info.header_offset+30+a+b)%4==0
                 aligned+=1
-        print('Package',app,'Version',VERSION,'Unchanged native code and permissions. Aligned entries:',aligned,flush=True)
-        print('Payload files',len(expected),'Changed',sum(z.read(n)!=old.read(n) for n in expected),flush=True)
+        print('Package',app,'Version',VERSION,'Verified privacy module and unchanged permissions. Aligned entries:',aligned,flush=True)
+        print('Payload files',len(expected),'Changed',sum(n not in old.namelist() or z.read(n)!=old.read(n) for n in expected),flush=True)
         with tempfile.TemporaryDirectory() as temp:
             for a,archive in [('base',old),('fixed',z)]:
                 folder=Path(temp)/a
@@ -81,6 +86,7 @@ def check(base,apk):
                     subprocess.run(['node','-e',"""const fs=require('fs'),vm=require('vm'),path=require('path'),dir=process.argv[1];
 let count=0;for(const s of fs.readdirSync(dir,{recursive:true})){if(s.endsWith('.js')){new vm.Script(fs.readFileSync(path.join(dir,s),'utf8'),{filename:s});count++}}console.log('JS syntax OK',count);""",str(folder)],check=True)
                     subprocess.run(['node',str(TESTS/'offline.cjs'),str(folder)],check=True)
+                    subprocess.run(["node",str(TESTS/"transfer.cjs"),str(folder)],check=True)
                     subprocess.run(['node',str(TESTS/'gesture.cjs'),str(folder)],check=True)
                     subprocess.run(['node',str(TESTS/'diagnostics.cjs'),str(folder)],check=True)
                     subprocess.run(['node',str(TESTS/'worker.cjs'),str(folder)],check=True)

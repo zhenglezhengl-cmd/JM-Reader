@@ -1,0 +1,95 @@
+name: Publish JMComic 6
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-jmcomic-6.yml']
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.repository == 'zhenglezhengl-cmd/JM-Reader' && github.run_attempt == 1 && github.event.before == 'e89f1d0fc23b3b03d0e8a4ceb2f64381f6d12a24'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            reader
+            v1
+            v2
+            v3
+            v4
+            v5
+            v6
+            update
+      - name: Verify signed APK and package public files
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD:reader)" = 'f12eb45f13dc43ef3650f01718879ac54e8ac53c'
+          echo '1c1a1efbba9c1df70bba74789f11b9b312814d3c6ea8dfe52e3b2f73c27a36cb  v6/JMComic-6.apk' | sha256sum -c -
+          echo '53e5d19ca30e19ba2638904ab627927812e4b33ae2f4ec4a4ecccb14d1603874  UPSTREAM-LICENSE.txt' | sha256sum -c -
+          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          export PATH="$tools:$PATH"
+          python3 reader/tests/verify.py v1/JMComic-1.apk --version 1 --code 1
+          python3 reader/tests/verify.py v2/JMComic-2.apk --version 2 --code 2
+          python3 reader/tests/verify.py v3/JMComic-3.apk --version 3 --code 3
+          python3 reader/tests/verify.py v4/JMComic-4.apk --version 4 --code 4
+          python3 reader/tests/verify.py v5/JMComic-5.apk --version 5 --code 5
+          python3 reader/tests/upgrade.py v6/JMComic-6.apk
+          aapt dump badging v6/JMComic-6.apk > "$RUNNER_TEMP/identity"
+          grep -Fx "application-label:'JMComic'" "$RUNNER_TEMP/identity"
+          git archive -o v6/JMComic-6-patch.zip --format=zip HEAD reader
+          cp UPSTREAM-LICENSE.txt v6/
+          cd v6
+          zip -q JMComic-6.zip JMComic-6.apk
+          unzip -p JMComic-6.zip JMComic-6.apk | cmp - JMComic-6.apk
+          unzip -tq JMComic-6-patch.zip
+          sha256sum -c SHA256SUMS.txt
+          sha256sum JMComic-6.apk JMComic-6.zip JMComic-6-patch.zip > SHA256SUMS.txt
+      - name: Verify the draft assets before making v6 the latest release
+        working-directory: v6
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, subprocess
+          from pathlib import Path
+          repo, sha = os.environ['GITHUB_REPOSITORY'], os.environ['GITHUB_SHA']
+          assert repo == 'zhenglezhengl-cmd/JM-Reader'
+          def gh(*args):
+              return subprocess.check_output(['gh', *args])
+          def api(path, *args):
+              return json.loads(gh('api','repos/'+repo+'/'+path,*args))
+          assert api('git/ref/heads/main')['object']['sha'] == sha
+          assert api('releases/latest')['id'] == 504961149
+          assert not any(t['ref']=='refs/tags/v6' for t in api('git/matching-refs/tags/v6'))
+          assert not any(r['tag_name']=='v6' for r in api('releases?per_page=100'))
+          names = ['JMComic-6.apk','JMComic-6.zip','JMComic-6-patch.zip','SHA256SUMS.txt','UPSTREAM-LICENSE.txt']
+          notes = Path('README.md').read_text().strip()
+          data = json.loads(Path('../update/jmcomic.json').read_text())
+          assert data['tag_name']=='v6' and data['draft'] is False and data['prerelease'] is False
+          def check(r):
+              assert r['tag_name']=='v6' and r['prerelease'] is False
+              assert sorted(a['name'] for a in r['assets']) == sorted(names)
+              for a in r['assets']:
+                  b = Path(a['name']).read_bytes()
+                  assert a['size']==len(b) and a['state']=='uploaded'
+                  assert a['digest']=='sha256:'+hashlib.sha256(b).hexdigest()
+                  if a['name']==names[0] and not r['draft']:
+                      assert data['assets']==[{k:a[k] for k in ('name','browser_download_url','size','state')}]
+          draft = api('releases','-X','POST','-f','tag_name=v6','-f','target_commitish='+sha,'-f','name=JMComic 6 · 应用锁、备份与弱网恢复','-f','body='+notes,'-F','draft=true','-F','prerelease=false','-f','make_latest=false')
+          assert draft['draft'] and draft['tag_name']=='v6'
+          rid='releases/'+str(draft['id'])
+          gh('release','upload','v6',*names,'--repo',repo)
+          check(api(rid))
+          public=api(rid,'-X','PATCH','-F','draft=false','-F','prerelease=false','-f','make_latest=true')
+          check(public)
+          assert not public['draft']
+          assert api('git/ref/tags/v6')['object']['sha']==sha
+          assert api('releases/latest')['id']==public['id']
+          print(public['html_url'])
+          PY

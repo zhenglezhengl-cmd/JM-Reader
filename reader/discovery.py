@@ -159,7 +159,7 @@ from reader import reader
 legacy_web=web
 def web(path,data):
     raw=legacy_web(path,data)
-    if path=='assets/public/jm-shelf.js':return raw+b'\n'+(SRC/'diagnostics.js').read_bytes()+b'\n'+(SRC/'gesture.js').read_bytes()+b'\n'+(SRC/'reading.js').read_bytes()+b'\n'+(SRC/'offline.js').read_bytes()
+    if path=='assets/public/jm-shelf.js':return raw+b'\n'+(SRC/'diagnostics.js').read_bytes()+b'\n'+(SRC/'gesture.js').read_bytes()+b'\n'+(SRC/'reading.js').read_bytes()+b'\n'+(SRC/'offline.js').read_bytes()+b'\n'+(SRC/'transfer.js').read_bytes()
     if path=='assets/public/jm-theme.css':return raw+b'\n'+(SRC/'offline.css').read_bytes()+b'\n'+(SRC/'diagnostics.css').read_bytes()+b'\n'+(SRC/'glass.css').read_bytes()+b'\n'+(SRC/'reading.css').read_bytes()
     if path.startswith('assets/public/static/js/') and path.endswith('.js'):
         return reader(path.split('/')[-1].split('.')[0],raw.decode()).encode()

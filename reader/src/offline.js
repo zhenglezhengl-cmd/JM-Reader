@@ -750,9 +750,10 @@
   function modes(w,h,dual){return dual&&(w>=760||w>h)?2:1}
   function preloads(){
     const n=W.navigator?.connection,choice=W.JMReading.value("preload");
-    if(n?.saveData||/2g/.test(n?.effectiveType||"")||choice===1)return 0;
+    if(W.navigator?.onLine===false||n?.saveData||/2g/.test(n?.effectiveType||"")||choice===1)return 0;
     if(choice>1)return choice-1;
-    return n?.type==="cellular"||n?.effectiveType==="3g"?1:2;
+    if(n?.rtt>=1200||n?.downlink>0&&n.downlink<.5)return 0;
+    return n?.type==="cellular"||n?.effectiveType==="3g"||n?.rtt>=450||n?.downlink>0&&n.downlink<1.5?1:2;
   }
   function pageKey(album,chapter){return owner+"/"+keyOf(id(album),id(chapter))}
   async function nextOrigin(m,signal){
@@ -1085,5 +1086,5 @@
   W.JMBooks={usePosition,pageReady:(c,n)=>mainReader?.ready(c,n),positionInput:()=>mainReader?.interact(),
     bind,kick,back,picker,library,openFromStart,online,preloads,retry,
     checkStorage:async()=>transaction(await db(),["tasks","pages"],false,(t,p)=>{t.count();return p.count()}),
-    occupied:()=>!!layer,savePos,readPos,pageKey};
+    backupOwner:()=>owner,occupied:()=>!!layer,savePos,readPos,pageKey};
 })();
