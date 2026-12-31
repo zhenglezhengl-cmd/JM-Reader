@@ -54,8 +54,16 @@
         const db=req.result;
         for(const n of ["tasks","pages","temp","index"])db.createObjectStore(n);
       };
-      req.onerror=req.onblocked=()=>reject(Error("storage"));
-      req.onsuccess=()=>{const db=req.result;db.onversionchange=()=>db.close();resolve(db)};
+      let blocked=false;
+      req.onerror=req.onblocked=()=>{blocked=true;reject(Error("storage"))};
+      req.onsuccess=()=>{
+        const connection=req.result;
+        if(blocked){connection.close();return}
+        const invalidate=()=>{dbPromise=null;connection.onclose=null};
+        connection.onversionchange=()=>{invalidate();connection.close()};
+        connection.onclose=invalidate;
+        resolve(connection);
+      };
     });
   }
   function transaction(db,names,write,op){
@@ -69,7 +77,12 @@
   }
   const range=k=>IDBKeyRange.bound(k+"/",k+"/\uffff");
   const get=(db,n,k)=>transaction(db,[n],false,s=>s.get(k));
-  const all=(db,n)=>transaction(db,[n],false,s=>s.getAll());
+  // Values and primary keys must be from the same IndexedDB snapshot. An
+  // inconsistent row must never replace a different chapter in memory.
+  const all=(db,n)=>transaction(db,[n],false,s=>{
+    const keys=s.getAllKeys(),rows=s.getAll();
+    return {get result(){return rows.result.map((value,i)=>[keys.result[i],value])}};
+  });
   const put=(db,t)=>transaction(db,["tasks"],true,s=>s.put(t,t.key));
   const fmt=n=>n>0?(n<MB?Math.ceil(n/1024)+" KB":(n/MB).toFixed(1)+" MB"):"0 MB";
   const status={queue:"等待中",run:"下载中",pause:"已暂停",done:"已完成",error:"未完成"};
@@ -98,17 +111,32 @@
     if(owner===next)return;
     if(owner!==null){gen++;running?.abort();dismiss()}
     owner=next;epoch++;tasks=new Map();tmp=new Map();current=null;recovered.clear();
-    loaded=null;
+    loaded=null;cacheReady=false;
     if(W.indexedDB)load().catch(()=>{});
   }
-  let loaded=null;
+  const natural=n=>Number.isSafeInteger(n)&&n>=0;
+  function validTask(t){
+    if(!t||typeof t.a!=="string"||typeof t.c!=="string"||!id(t.a)||!id(t.c)||
+       t.key!==owner+"/"+keyOf(t.a,t.c)||typeof t.title!=="string"||typeof t.label!=="string"||
+       !Number.isFinite(t.sort)||!natural(t.created)||!natural(t.bytes)||!natural(t.done)||
+       !natural(t.count)||t.done>t.count||!Object.prototype.hasOwnProperty.call(status,t.state))return false;
+    if(!t.count)return t.state!=="done";
+    return (t.state!=="done"||t.done===t.count)&&[t.files,t.names].every(a=>
+      Array.isArray(a)&&a.length===t.count&&a.every(v=>typeof v==="string"));
+  }
+  let loaded=null,skipped=0,cacheReady=false;
   function load(){
     if(loaded)return loaded;
     const token=epoch;
     return loaded=locked(async()=>{
-      const d=await db(),list=await all(d,"tasks"),cache=await all(d,"index");
+      const d=await db(),list=await all(d,"tasks");
+      const cache=await all(d,"index").catch(e=>{W.JMDoctor?.failure("storage",e);return null});
       if(epoch!==token)stop();
-      const shelf=new Map(list.filter(t=>t.key.startsWith(owner+"/")).map(t=>[t.key,t]));
+      // Ignore invalid records in memory only. Never remove downloads on a failed read.
+      const owned=list.filter(([key])=>typeof key==="string"&&key.startsWith(owner+"/"));
+      const shelf=new Map(owned.filter(([key,t])=>key===t?.key&&validTask(t)));
+      skipped=owned.length-shelf.size;
+      if(skipped)W.JMDoctor?.log("shelf","format");
       let writeError;
       for(const t of shelf.values()){
         if(epoch!==token)stop();
@@ -140,7 +168,8 @@
       // Do not expose stale queued jobs to kick() while recovering this account.
       tasks=shelf;
       for(const t of tasks.values())if(t.count&&t.state!=="done")recovered.add(t.key);
-      tmp=new Map(cache.map(x=>[x.key,x]));
+      cacheReady=!!cache;
+      tmp=new Map((cache||[]).filter(([key,x])=>typeof key==="string"&&key===x?.key&&natural(x.bytes)&&natural(x.at)));
       try{await prune(d)}catch(e){W.JMDoctor?.failure("shelf",e)}
     }).catch(e=>{if(epoch===token)loaded=null;throw e});
   }
@@ -179,7 +208,7 @@
   }
   async function remember(k,blob,version){
     return locked(async()=>{
-      if(version!==gen||!cacheSize||blob.size>cacheSize*MB||tmp.has(k))return;
+      if(version!==gen||!cacheReady||!cacheSize||blob.size>cacheSize*MB||tmp.has(k))return;
       const d=await db(),x={key:k,bytes:blob.size,at:Date.now()};
       await prune(d,false,x.bytes);
       if(version!==gen)return;
@@ -643,6 +672,7 @@
       const completed=[...tasks.values()].filter(t=>t.state==="done").length;
       summary.textContent=tasks.size?completed+" / "+tasks.size+" 话已完成 · "+fmt(total(tasks))+
         (W.navigator?.onLine===false?" · 离线":!cfg.hostReady?" · 等待联网":completed<tasks.size?" · 下载时请保持应用在前台":""):"暂无下载。打开漫画详情，点「下载」选择章节。";
+      if(skipped)summary.textContent+=" · 已跳过 "+skipped+" 条异常记录，原文件已保留";
       filters.hidden=!tasks.size;
       feedback.hidden=!filtered||!tasks.size;
       result.textContent=visible.length?"找到 "+visible.length+" 话":"没有符合条件的章节";
@@ -912,12 +942,16 @@
       const m=manifest(row,data);mainReader?.record();reader(row,m,list,null);
     }catch(e){W.JMDoctor?.failure("read",e);view("error","增强阅读");note(explain(e))}
   }
+  const retries=new WeakMap();
   function retry(img,src){
     if(!img?.isConnected||!src)return;
-    const attempt=Number(img.dataset.jmAttempt||0);
+    if(img.getAttribute("src")!==src)return;
+    let state=retries.get(img);
+    if(state?.src!==src){state={src,count:0};retries.set(img,state)}
+    const attempt=state.count;
     if(attempt>=2){W.JMPlus.report("image",Error("image"));return}
-    img.dataset.jmAttempt=String(attempt+1);
-    setTimeout(()=>{if(img.isConnected&&!img.naturalWidth&&img.getAttribute("src")===src)img.src=src},500*(attempt+1));
+    state.count++;
+    setTimeout(()=>{if(retries.get(img)===state&&img.isConnected&&!img.naturalWidth&&img.getAttribute("src")===src)img.src=src},500*(attempt+1));
   }
   // Restore once the actual chapter has arrived, not on the empty loading render.
   function usePosition(R,album,chapter,data,pages,vertical,list,slider,_page,setPage){

@@ -135,6 +135,20 @@ const root=process.argv[2],read=f=>fs.readFileSync(path.join(root,f),"utf8");
    await visible("2 / 2 话已完成");await visible("继续阅读");
    assert.equal(await search.inputValue(),"");
    console.log("PASS Browser: switching accounts hides previous searches and the recent chapter");
+   await page.evaluate(async()=>{
+     const db=await new Promise((ok,no)=>{const r=indexedDB.open('jm-offline-v1');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+     await new Promise((ok,no)=>{
+       const tx=db.transaction(['tasks','index'],'readwrite');
+       tx.objectStore('tasks').put(null,'42/1/1');tx.objectStore('index').put(null,'broken');
+       tx.oncomplete=ok;tx.onabort=()=>no(tx.error);
+     });
+     db.close();
+     JMBooks.bind({hostReady:true,logined:true,memberInfo:{uid:43}},service,()=>"comic_read",req(63751).wR);
+     setup();await JMBooks.library();
+   });
+   await visible("已跳过 1 条异常记录");await visible("2 / 2 话已完成");await visible("继续阅读");
+   assert.equal(await shown.count(),2);
+   console.log("PASS Browser: malformed database entries do not hide valid downloads or reading progress");
    const cdp=await page.context().newCDPSession(page);
    await cdp.send("Emulation.setTouchEmulationEnabled",{enabled:true,maxTouchPoints:5});
    const swipe=async(x=355,y=345,dx=100,dy=0)=>{
@@ -377,7 +391,7 @@ const root=process.argv[2],read=f=>fs.readFileSync(path.join(root,f),"utf8");
    const apk=v=>"https://github.com/"+repo+"/releases/download/v"+v+"/JMComic-"+v+".apk";
    const latest="https://api.github.com/repos/"+repo+"/releases/latest";
    const manifest="https://raw.githubusercontent.com/"+repo+"/main/update/jmcomic.json";
-   let limited=false,version="3";
+   let limited=false,version="4";
    async function updateRoute(route){
      const url=route.request().url();requests.push(url);
      const limit=limited&&url===latest;
@@ -397,18 +411,18 @@ const root=process.argv[2],read=f=>fs.readFileSync(path.join(root,f),"utf8");
      dom.flushSync(()=>root.render(R.createElement(Screen)));
    });
    const downloadLink=page.getByRole("link",{name:"下载正式版 APK",exact:true});
-   await click("检查更新");await visible("可更新至 3");
-   assert.equal(await downloadLink.getAttribute("href"),apk("3"));
-   limited=true;version="2";
+   await click("检查更新");await visible("可更新至 4");
+   assert.equal(await downloadLink.getAttribute("href"),apk("4"));
+   limited=true;version="3";
    await click("检查更新");await visible("备用清单较旧");
-   assert.equal(await downloadLink.getAttribute("href"),apk("3"));
+   assert.equal(await downloadLink.getAttribute("href"),apk("4"));
    assert.deepEqual(requests,[latest,latest,manifest]);
    console.log("PASS Browser: an out-of-date fallback cannot remove the confirmed APK button");
    await page.context().setOffline(true);
    await click("检查更新");await visible("恢复后自动重试");
-   assert.equal(await downloadLink.getAttribute("href"),apk("3"));assert.equal(requests.length,3);
-   version="4";await page.context().setOffline(false);await visible("可更新至 4");
-   assert.equal(await downloadLink.getAttribute("href"),apk("4"));
+   assert.equal(await downloadLink.getAttribute("href"),apk("4"));assert.equal(requests.length,3);
+   version="5";await page.context().setOffline(false);await visible("可更新至 5");
+   assert.equal(await downloadLink.getAttribute("href"),apk("5"));
    assert.deepEqual(requests,[latest,latest,manifest,manifest]);assert.deepEqual(errors,[]);
    console.log("PASS Browser: reconnect refreshes the APK button once without hitting the rate-limited API");
    // Simulate a failed local read while writes would still succeed.

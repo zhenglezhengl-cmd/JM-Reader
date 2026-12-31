@@ -6,13 +6,13 @@
 
 <p align="center">关注喜欢的作者，隐藏不想看的作品。<br>基于 JMComic3 的非官方安卓漫画阅读器，原名 JM 阅藏。仅限成年人使用。</p>
 
-JMComic 2 沿用版本 1 的包名与签名，直接覆盖安装即可。请勿先卸载或清除数据。
+JMComic 3 沿用版本 1 和 2 的包名与签名，直接覆盖安装即可。请勿先卸载或清除数据。
 
 <p align="center">
-  <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2/JMComic-2.apk"><img src="./docs/images/download-0.svg" width="288" alt="下载 Android APK · 2"></a>
+  <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v3/JMComic-3.apk"><img src="./docs/images/download-0.svg" width="288" alt="下载 Android APK · 3"></a>
 </p>
 
-<p align="center"><a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2/JMComic-2.apk"><b>APK · 5.40 MiB</b></a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2/JMComic-2.zip">备用 ZIP</a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v2">2 正式版</a>　·　<a href="./v2/SHA256SUMS.txt">校验值</a></p>
+<p align="center"><a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v3/JMComic-3.apk"><b>APK · 5.40 MiB</b></a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v3/JMComic-3.zip">备用 ZIP</a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v3">3 正式版</a>　·　<a href="./v3/SHA256SUMS.txt">校验值</a></p>
 
 <p align="center">
   <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/latest"><img src="https://img.shields.io/github/v/release/zhenglezhengl-cmd/JM-Reader?style=flat&amp;label=Release&amp;labelColor=363636&amp;color=131313" alt="Release"></a>
@@ -20,7 +20,9 @@ JMComic 2 沿用版本 1 的包名与签名，直接覆盖安装即可。请勿�
   <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/stargazers"><img src="https://img.shields.io/github/stars/zhenglezhengl-cmd/JM-Reader?style=flat&amp;label=Stars&amp;labelColor=363636&amp;color=131313" alt="Stars"></a>
 </p>
 
-## 版本 2 · 精简首页并修复分类背景
+## 版本 3 · 离线书架、筛选与阅读修复
+
+异常下载记录不再影响其他章节。跨页面同步筛选，批量操作前复查可见作品。签到前复核本机记录，阅读器换图后重新计算重试次数。
 
 六个分类下方直接显示书目，分类卡片背后的灰黑色块已移除。请从个人中心打开离线书架、下载管理、关注作者和黑名单。
 
@@ -70,7 +72,7 @@ JMComic 2 沿用版本 1 的包名与签名，直接覆盖安装即可。请勿�
 
 ## 安装与更新
 
-- **首次安装**　下载上方 APK，或解压备用 ZIP 后打开其中的 APK。请核对版本和 [SHA-256](./v2/SHA256SUMS.txt)。
+- **首次安装**　下载上方 APK，或解压备用 ZIP 后打开其中的 APK。请核对版本和 [SHA-256](./v3/SHA256SUMS.txt)。
 - **从旧版或预览版安装**　从版本 1 起使用新包名和新签名，可与旧版共存。请勿卸载旧版或清除数据。下载、阅读进度、关注、黑名单和偏好保留在旧版内。
 - **后续版本**　在个人中心点「检查更新」，或查看 [最新正式版](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/latest)。上方 Assets 统计所有版本的附件下载次数，包含 ZIP 和补丁。
 
@@ -78,7 +80,7 @@ JMComic 2 沿用版本 1 的包名与签名，直接覆盖安装即可。请勿�
 
 在个人中心点 **直连优选**，等候复测完成，再点 **图片优选**。想测试不使用加速器的效果，请先关闭加速器。应用只测试现有线路，未新增大陆服务器。没有可用候选时会保留原线路。
 
-版本 2 已通过 306 项离线检查和 Chromium 模拟测试，尚未完成 Android 真机和中国大陆运营商网络实测。[更新说明](./v2/README.md) · [维护补丁与测试记录](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v2/JMComic-2-patch.zip) · [发布约定](./.github/RELEASING.md)
+版本 3 已通过 316 项离线检查和 Chromium 模拟测试，尚未完成 Android 真机和中国大陆运营商网络实测。[更新说明](./v3/README.md) · [维护补丁与测试记录](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v3/JMComic-3-patch.zip) · [发布约定](./.github/RELEASING.md)
 
 ## 参与反馈
 
@@ -165,6 +167,7 @@ JMComic 2.1.15 Fix3 · 黑白主题、自动选线和收藏修复
 | 2.2.2 签名证书 | `878b0d9c677bb52e0d4224007beb863e627993cee24b81101399fa67fe42864e` |
 | JMComic 1 安装包 | `a70637eae283854dd98236ba879d174a6c95891ff1f8fc7f1e8fd2430bde991f` |
 | JMComic 2 安装包 | `d7303e6f05ea74da0f6bc1538a21880069e2fe9a785378bc08ebcf811fbdb5be` |
-| JMComic 1 和 2 签名证书 | `55c2cecb49badaf50f05a61a17db6d9b83ec04a2ac78765c7a6b4790a15a183a` |
+| JMComic 3 安装包 | `a7436676d781c9f7b4e68433d7cd4eccd566276de8c0be2223544ec38a1e9989` |
+| JMComic 1、2 和 3 签名证书 | `55c2cecb49badaf50f05a61a17db6d9b83ec04a2ac78765c7a6b4790a15a183a` |
 
 </details>

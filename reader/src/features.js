@@ -4,7 +4,19 @@
   const cfgKey="jm.discovery.v1", observers=new Set(), tags=new Map();
   const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}};
   const save=(key,v)=>{try{localStorage.setItem(key,JSON.stringify(v));return true}catch{return false}};
-  const prefs=read(cfgKey,{});
+  function readObject(key){
+    try{
+      const raw=localStorage.getItem(key);
+      if(raw==null)return {};
+      const row=JSON.parse(raw);
+      return row&&typeof row==="object"&&!Array.isArray(row)?row:null;
+    }catch{return null}
+  }
+  function readOptions(){
+    const v=readObject(cfgKey);
+    return v&&["ntr","ai"].every(k=>!(k in v)||typeof v[k]==="boolean")?v:null;
+  }
+  const prefs=readOptions()||{};
   const options={ntr:prefs.ntr!==false,ai:prefs.ai!==false};
   const normalize=x=>String(x??"").normalize("NFKC").toLowerCase().replace(/[\u200b-\u200d\ufeff]/g,"");
   function field(v){
@@ -36,7 +48,7 @@
   const visible=list=>Array.isArray(list)?list.filter(b=>b&&!hidden(b)):[];
   // Storage notifications from a second page may still be queued at confirmation.
   function visibleSelection(list){
-    refreshLists();
+    refreshLists();refreshOptions();
     return visible(list);
   }
   function sections(list){
@@ -64,11 +76,22 @@
     const version=useChange(R);
     return R.useMemo(()=>sections(list),[list,version]);
   }
+  function refreshOptions(){
+    const latest=readOptions();if(!latest)return;
+    const ntr=latest.ntr!==false,ai=latest.ai!==false;
+    if(ntr===options.ntr&&ai===options.ai)return;
+    Object.assign(options,{ntr,ai});notify();
+  }
+  window.addEventListener?.("storage",e=>{if(e.key==null||e.key===cfgKey)refreshOptions()});
+  window.addEventListener?.("pageshow",refreshOptions);
+  window.document?.addEventListener?.("visibilitychange",()=>{if(!document.hidden)refreshOptions()});
   function toggle(name){
     if(!["ntr","ai"].includes(name))return false;
-    const next={...options,[name]:!options[name]};
+    const latest=readOptions();if(!latest)return false;
+    // Toggle what the user saw, preserving the other switch and any unknown fields.
+    const next={...latest,ntr:latest.ntr!==false,ai:latest.ai!==false,[name]:!options[name]};
     if(!save(cfgKey,next))return false;
-    options[name]=next[name];notify();return true;
+    Object.assign(options,{ai:next.ai,ntr:next.ntr});notify();return true;
   }
   async function request(api,key,args,write=false){
     let result;
@@ -153,6 +176,11 @@
     const v=match[0].signed;
     return [true,1,"1"].includes(v)?true:[false,0,"0",null].includes(v)?false:null;
   }
+  function dailyStatus(id){
+    const r=readObject(last(id));
+    if(!r||!Object.keys(r).length)return r;
+    return typeof r.day==="string"&&/^\d{4}-\d{1,2}-\d{1,2}$/.test(r.day)&&typeof r.done==="boolean"?r:null;
+  }
   function runDaily(){
     const s=session;
     if(!same(s)||!enabled(s.id)||window.document?.hidden||window.navigator?.onLine===false)return;
@@ -160,7 +188,8 @@
     if(running.has(id))return running.get(id);
     const current=()=>same(s)&&enabled(id)&&dateKey()===day;
     const say=msg=>{if(current())report(id,msg)};
-    const record=read(last(id),{});
+    const record=dailyStatus(id);
+    if(!record){say("无法读取签到记录，请手动核对");return}
     if(record.day===day&&record.done){say("今日已签到");return}
     if(autoChecked.get(id)===day)return;
     const work=Promise.resolve().then(async()=>{
@@ -171,7 +200,12 @@
       const signed=dayRecord(data);
       if(signed===null)throw Error("日期无效");
       if(!signed){
-        if(record.day===day){say("今天已尝试，请到签到页核对");autoChecked.set(id,day);return}
+        // Another page can finish a check-in while the calendar is loading.
+        const latest=dailyStatus(id);
+        if(!latest){say("无法读取签到记录，请手动核对");return}
+        if(latest.day===day||record.day===day){
+          say(latest.done?"今日已签到":"今天已尝试，请到签到页核对");autoChecked.set(id,day);return
+        }
         const daily=data.daily_id;
         if(!/^\d+$/.test(String(daily))||!Number(daily))throw Error("无签到编号");
         if(window.document?.hidden||window.navigator?.onLine===false)return;
