@@ -1,0 +1,76 @@
+/* The navigation bars pick up moving content underneath. Keep the feed itself clear. */
+html[data-jm-tone="1"]{--jm-accent:#006b5e;--jm-soft:#008b7720;--tint:#bcf6df63;--switch:#128063}
+html[data-jm-tone="1"].dark,html[data-jm-tone="1"] .dark{--jm-accent:#7de2cb;--jm-soft:#58d6bc22;--tint:#225b5366}
+html[data-jm-tone="2"]{--jm-accent:#6541ba;--jm-soft:#7145cc1a;--tint:#d8ccff66;--switch:#7653bf}
+html[data-jm-tone="2"].dark,html[data-jm-tone="2"] .dark{--jm-accent:#cdbaff;--jm-soft:#ab8dff26;--tint:#54437d55}
+#root .jm-home .jm-home-shortcuts>.justify-around.shadow-lg.my-2.rounded-2xl{
+  border:0!important;background:linear-gradient(114deg,var(--ice),var(--tint))!important;
+  box-shadow:inset 0 1px 0 var(--shine),0 3px 12px #233b6010!important;padding:8px 2px!important}
+#root .jm-home .jm-home-shortcuts a{flex:1;min-width:0;gap:4px;padding:2px 0!important}
+#root .jm-home .jm-home-shortcuts a>:first-child{display:grid;place-items:center;width:32px;height:32px;
+  color:var(--jm-accent)!important;background:transparent!important}
+#root .jm-home .jm-home-shortcuts a>span:last-child{font-size:12px;font-weight:600;margin:0}
+#root .fixed.bottom-0.left-0.right-0.w-full.z-30.bg-bbk{
+  border:0;box-shadow:0 4px 18px #11213e1c,inset 0 0 0 1px var(--shine);background:var(--veil)!important}
+#root .fixed.bottom-0.z-30.bg-bbk>.justify-around.bg-bbk.text-gy{background:transparent!important}
+#root .jm-home-feed{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+#root .jm-home-feed .jm-home-section{scroll-margin-top:72px}
+@supports ((backdrop-filter:blur(12px)) or (-webkit-backdrop-filter:blur(12px))){
+  #root header.sticky.top-safe.bg-bbk,#root .jm-account[data-page]>.sticky.top-safe{
+    background:linear-gradient(115deg,#1a3c61d9,#182845b8)!important;
+    box-shadow:inset 0 -1px 0 #ffffff23!important}
+}
+#root .jm-choices{padding:14px 16px!important;border:none!important;box-shadow:inset 0 1px 0 var(--shine)!important}
+#root .jm-choices:not(.jm-compact){display:flex;flex-direction:column;gap:6px}
+#root .jm-choices h2{font-weight:700;font-size:16px;letter-spacing:.015em;line-height:1.4;margin:14px 0 4px}
+#root .jm-choices .jm-content-prefs{background:transparent;border:none;padding:0 0 12px;border-bottom:1px solid var(--jm-line);border-radius:0}
+#root .jm-choices .jm-content-prefs h2,#root .jm-choices .jr-shelf h2{margin-top:2px}
+#root .jm-choices .jr-shelf{order:-1;margin-bottom:8px}
+#root .jm-account[data-page=settings] .jm-choices .jr-shelf{order:0}
+#root .jr-shelf .jb-entry,#root .jr-link{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;
+  color:var(--jm-ink);min-height:46px;border:0;border-radius:14px;font:600 15px/1.5 system-ui;background:var(--ice);box-shadow:none;margin:6px 0}
+#root .jr-shelf .jb-entry:after,#root .jr-link:after{content:"›";font:500 22px/1 system-ui;color:var(--jm-accent)}
+#root .jm-choices .jm-tabs,#root .jm-choices .jm-tools{border:0;margin:0;padding:0}
+#root .jm-choices .jm-tabs button{border:none;box-shadow:none;min-height:44px}
+#root .jm-choices .jm-tools>div:first-child{margin-top:0}
+#root .jr-preferences,#root .jr-network{margin-top:6px;border-top:1px solid var(--jm-line)}
+#root .jm-choices summary{font-size:15px;font-weight:650;padding:12px 0;cursor:pointer;min-height:46px}
+#root .jr-network>div,.jr-head,.jr-fields label{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#root .jr-network>div{flex-wrap:wrap;margin-bottom:8px}
+#root .jr-network>button.jd-entry{width:100%}
+.jr-fields label{min-height:52px;border-bottom:1px solid #8792a52e;font:500 14px/1.5 system-ui}
+.jr-fields select,.jb .jr-fields select{min-height:42px;max-width:52%;border:0;background:transparent;color:var(--jm-accent);padding:8px;font-weight:600}
+.jb.jr-active .jb-bar{gap:5px;padding:5px 8px;flex-wrap:nowrap;margin:0}
+.jb.jr-active .jb-bar strong{font-size:15px}
+.jb.jr-active .jb-bar button{white-space:nowrap;min-height:42px;font-size:13px;padding:6px 10px}
+.jb.jr-active .jb-book{touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.jb.jr-active .jb-book.jr-zoom{touch-action:pan-x pan-y}
+.jb.jr-active .jb-page{width:var(--jr-width,100%)}
+.jb.jr-active .jb-dual .jb-page{width:calc(var(--jr-width,100%) / 2)}
+.jb.jr-active .jb-foot{padding:5px 6px 8px}
+.jb.jr-active .jb-foot .jb-row{margin:0}
+.jb.jr-active .jb-foot input{height:30px}
+.jb.jr-active .jb-foot .jb-row>span{font-variant-numeric:tabular-nums;white-space:nowrap}
+.jb.jr-active .jb-bar,.jb.jr-active .jb-foot{background:rgba(19,26,40,.91);box-shadow:none}
+@media(max-width:395px){
+  .jb.jr-active .jb-bar button,.jb.jr-active .jb-foot button{font-size:12px;padding:6px 8px}
+  .jb.jr-active .jb-bar strong{font-size:13px}
+}
+.jr-scrim{position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:center;background:#050b1570;z-index:7}
+.jr-sheet{width:min(100%,520px);box-sizing:border-box;max-height:92%;overflow:auto;overscroll-behavior:contain;
+  padding:12px 20px calc(20px + env(safe-area-inset-bottom));border-radius:25px 25px 0 0;color:var(--jm-ink);background:var(--veil);
+  box-shadow:0 -8px 35px #08122828,inset 0 1px 0 var(--edge);-webkit-backdrop-filter:var(--frost);backdrop-filter:var(--frost)}
+.jb.jr-active .jr-sheet button{background:var(--jm-soft)!important;color:var(--jm-accent)!important;border:none!important;min-height:44px}
+.jr-head{padding-bottom:4px;font-size:17px}
+.jb .jr-sheet p{margin:12px 0 4px;color:var(--jm-sub);font-size:13px}
+.jr-original{max-height:50vh;overflow:auto;background:#101522;border-radius:10px}
+.jr-original img,.jr-original canvas{display:block;width:auto!important;max-width:none!important;height:auto!important;margin:auto}
+.jr-sheet>button{width:100%;margin-top:10px}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){
+  #root header.sticky.top-safe.bg-bbk,#root .jm-account[data-page]>.sticky.top-safe{background:#182338!important}
+  .jr-sheet{background:var(--jm-panel)}
+}
+#root .jr-preferences li{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--jm-line);padding:3px 0}
+#root .jr-preferences li span{flex:1}
+#root .jr-preferences button{min-height:44px;min-width:48px;padding:6px 10px;color:var(--jm-accent);font-size:14px;font-weight:600}
+#root .jr-preferences button:disabled{color:var(--jm-sub);opacity:.55}

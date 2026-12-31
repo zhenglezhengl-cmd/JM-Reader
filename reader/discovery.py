@@ -28,7 +28,7 @@ def home(s):
         'var W=s(95688)', '''{icon:(0,C.jsx)("svg",{viewBox:"0 0 24 24",width:24,height:24,fill:"currentColor","aria-hidden":true,children:(0,C.jsx)("path",{d:"M12 21 3.8 13C-2 6.7 6.3-.3 12 5.6 17.7-.3 26 6.7 20.2 13Z"})}),label:"纯爱",link:"/?jm=love"}];
       return(0,C.jsx)("nav",{className:"jm-home-shortcuts text-black dark:text-white","aria-label":"首页分类",
         children:(0,C.jsx)("div",{className:"flex justify-around p-2 my-2 shadow-lg m-auto rounded-2xl",
-          children:m.map(e=>(0,C.jsxs)(r.N_,{to:e.link,state:{from:"/"},className:"flex flex-col items-center pt-2",
+          children:(window.JMReading?.arrange(m)||m).map(e=>(0,C.jsxs)(r.N_,{to:e.link,state:{from:"/"},className:"flex flex-col items-center pt-2",
             children:[e.icon,(0,C.jsx)("span",{children:e.label})]},e.link))})})};''')
     s=one(s,'className:"h-full dark:bg-bk"','className:"jm-home"')
     s=one(s,'renderText:w.S5,className:"overflow-y-visible"','renderText:w.S5,className:"jm-home-feed overflow-y-visible"')
@@ -74,7 +74,8 @@ def home(s):
         render:items=>(0,C.jsx)(I.A,{title:"search",t:Z,listName:"searchList",link:true,list:items,logined:J,setting:D,comicTags:true,comicMark:true,comicCheck:false,editFolder:Se,setEditFolder:Ae,setDialogOpen:re,dialogOpen:ne,showSnackbar:ae,defaultCoverImg:G})},jmAuthor?"author:"+jmAuthor:"love"):null,
       !jmLove&&jmMainFailed''')
     s=one(s,'}),(0,C.jsxs)(n.u,{completeDelay:1e3,refreshing:pe','}),!jmLove&&(0,C.jsxs)(n.u,{completeDelay:1e3,refreshing:pe')
-    s=one(s,'(0,C.jsx)(ie,{setting:D,randomItem:fe})','!jmLove&&(0,C.jsx)(ie,{setting:D,randomItem:fe})')
+    s=one(s,'(0,C.jsx)(ie,{setting:D,randomItem:fe})','null')
+    s=one(s,'to:e.link,className:"animation-click-item flex flex-col items-center relative "', 'to:e.link,onClick:ev=>{if(e.link==="/"&&location.pathname==="/"&&!location.search){ev.preventDefault();window.scrollTo({top:0,behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"})}},className:"animation-click-item flex flex-col items-center relative "')
     s=one(s,'K.hostReady&&le!==2&&','K.hostReady&&!jmLove&&le!==2&&')
     return s
 
@@ -92,7 +93,7 @@ def extra(k,s):
         s=span(s,',L=null===g||void 0===g||null===(t=g.link)', ';return(0,K.jsx)(K.Fragment','')
         s=span(s,'Array.isArray(y)&&y.map(((e,t)=>(0,K.jsxs)("li",','Array.isArray(_[2].setting)','')
         s=span(s,';const n=await h((0,wt.pC)({lang:s,ipcountry:s,v:c.ad_cache_version}', '},showSnackbar:u,setConfig:m','')
-        s=one(s,'children:["v","2.1.15"]','children:["v","4"]')
+        s=one(s,'children:["v","2.1.15"]','children:["v","5"]')
         s=one(s,'children:[(0,K.jsx)("ul",{className:"pt-1 text-base"', 'children:[(0,K.jsx)(window.JMPlus.Settings,{R:i,Link:jmLink,filters:true}),(0,K.jsx)("ul",{className:"pt-1 text-base"')
     if k in ('9827','9630'):
         import re
@@ -158,8 +159,8 @@ from reader import reader
 legacy_web=web
 def web(path,data):
     raw=legacy_web(path,data)
-    if path=='assets/public/jm-shelf.js':return raw+b'\n'+(SRC/'diagnostics.js').read_bytes()+b'\n'+(SRC/'gesture.js').read_bytes()+b'\n'+(SRC/'offline.js').read_bytes()
-    if path=='assets/public/jm-theme.css':return raw+b'\n'+(SRC/'offline.css').read_bytes()+b'\n'+(SRC/'diagnostics.css').read_bytes()+b'\n'+(SRC/'glass.css').read_bytes()
+    if path=='assets/public/jm-shelf.js':return raw+b'\n'+(SRC/'diagnostics.js').read_bytes()+b'\n'+(SRC/'gesture.js').read_bytes()+b'\n'+(SRC/'reading.js').read_bytes()+b'\n'+(SRC/'offline.js').read_bytes()
+    if path=='assets/public/jm-theme.css':return raw+b'\n'+(SRC/'offline.css').read_bytes()+b'\n'+(SRC/'diagnostics.css').read_bytes()+b'\n'+(SRC/'glass.css').read_bytes()+b'\n'+(SRC/'reading.css').read_bytes()
     if path.startswith('assets/public/static/js/') and path.endswith('.js'):
         return reader(path.split('/')[-1].split('.')[0],raw.decode()).encode()
     return raw

@@ -12,8 +12,8 @@ from build import STABLE, VERSION, VERSION_CODE
 from verify import PACKAGE, verify
 
 HERE = Path(__file__).resolve().parent
-PREVIOUS = HERE.parents[1] / "v3" / "JMComic-3.apk"
-PREVIOUS_SHA = "a7436676d781c9f7b4e68433d7cd4eccd566276de8c0be2223544ec38a1e9989"
+PREVIOUS = HERE.parents[1] / "v4" / "JMComic-4.apk"
+PREVIOUS_SHA = "d8981451c36c604d5ed9eca9bdfbfeb2dba77cef2c7b68a2b7aedfd4015a0b8c"
 REPO = "zhenglezhengl-cmd/JM-Reader"
 
 
@@ -29,7 +29,7 @@ def check_identity(old, new):
 
 def check_upgrade(candidate, *, unsigned=False):
     if hashlib.sha256(PREVIOUS.read_bytes()).hexdigest() != PREVIOUS_SHA:
-        raise ValueError("Unexpected JMComic 3 baseline")
+        raise ValueError("Unexpected JMComic 4 baseline")
     if not unsigned:
         verify(candidate, VERSION, VERSION_CODE)
     with ZipFile(PREVIOUS) as previous, ZipFile(candidate) as current:

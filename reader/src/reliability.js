@@ -1,7 +1,7 @@
 // JMComic. Keep diagnostic text strictly independent of exception details and user data.
 (()=>{
   "use strict";
-  const plus=window.JMPlus,net=window.JMNet,VERSION="4";
+  const plus=window.JMPlus,net=window.JMNet,VERSION="5";
   const listeners=new Set(),events=[];
   let revision=0;
   function emit(){revision++;for(const f of listeners)f(revision)}
@@ -292,7 +292,7 @@
       return ()=>{unsubscribe();clearTimeout(timer);window.removeEventListener?.("online",run);window.document?.removeEventListener?.("visibilitychange",run)};
     },[g.hostReady,g.setting,g.host,g.app_img_shunt,g.imgSource,g.lang]);
   }
-  function Tools({R,compact=false}){
+  function Tools({R,compact=false,grouped=false}){
     const download=offer?.url;
     const h=R.createElement,[open,set]=R.useState(false),[copy,msg]=R.useState("");
     watch(R);
@@ -304,13 +304,15 @@
     return h("section",{className:"jm-tools","aria-label":"版本和网络诊断"},
       h("div",null,h("strong",null,"JMComic"),btn("检查更新",()=>check(true),!!checking)),
       h("p",{role:"status"},updateText),download&&link(download,"下载正式版 APK"),download&&h("p",null,"下载后请在系统中打开 APK 并确认安装。")," ",link(root+"/latest","GitHub 发布页"),
+      h(grouped?"details":"section",{className:"jr-network"},
+      grouped&&h("summary",null,"线路与诊断"),
       h("div",null,h("span",null,imageText),btn("图片优选",()=>testImages(true),!!job||(!keys(config?.setting).length&&!config?.setting?.img_host)||String(config?.app_img_shunt)==="0")),
       h("div",null,h("button",{type:"button","data-jm-diag":open?"open":"closed","aria-expanded":open,onClick:()=>set(!open)},open?"收起诊断":"查看网络诊断"),btn("接口重测",()=>net.retest(),busy)),
       h("div",null,h("span",null,direct||"按当前网络测试可用线路"),btn("直连优选",()=>net.direct(),busy)),
       h("button",{type:"button",className:"jd-entry",onClick:()=>window.JMDoctor.open()},"诊断中心"),
       open&&h("div",{className:"jm-diag"},h("p",null,"仅记录本次运行的错误类型，不包含账号、地址和书名。"),
         h("pre",null,summary()),btn("复制诊断",async()=>{try{await navigator.clipboard.writeText(summary());msg("已复制")}catch{msg("可长按上方文字复制")}}),
-        btn("清空",()=>{events.length=0;msg("");emit()}),h("span",null,copy)));
+        btn("清空",()=>{events.length=0;msg("");emit()}),h("span",null,copy))));
   }
   plus.clearNetworkLog=()=>{events.length=0;emit()};
   Object.assign(plus,{guard,report,Tools,useServices,manualImage,readerKey,resetImages});

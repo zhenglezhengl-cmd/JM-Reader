@@ -490,7 +490,7 @@
       if(lastRead()===k)localStorage.removeItem(lastKey());
     }catch{}
   }
-  let layer,screen="",dispose,redraw,oldOverflow="",returnTo=null,previousFocus,viewId=0,shelfTop=0;
+  let readerControls=null,layer,screen="",dispose,redraw,oldOverflow="",returnTo=null,previousFocus,viewId=0,shelfTop=0;
   const el=(type,label,cls)=>{const e=document.createElement(type);if(cls)e.className=cls;if(label!=null)e.textContent=label;return e};
   function wrap(cls,...children){const box=el("div",null,cls);box.append(...children.filter(Boolean));return box}
   function btn(title,fn,cls=""){
@@ -519,7 +519,7 @@
     clear();exitFull();layer.remove();layer=null;screen="";shelfTop=0;shelfQuery="";shelfMode="all";
     document.body.style.overflow=oldOverflow;previousFocus?.focus?.({preventScroll:true});return true;
   }
-  function back(){if(!layer)return false;if(returnTo)returnTo();else dismiss();return true}
+  function back(){if(!layer)return false;if(readerControls?.back())return true;if(returnTo)returnTo();else dismiss();return true}
   function view(name,title,prev){
     if(!layer){
       layer=el("section",null,"jb");layer.setAttribute("role","dialog");layer.setAttribute("aria-modal","true");
@@ -749,8 +749,10 @@
   }
   function modes(w,h,dual){return dual&&(w>=760||w>h)?2:1}
   function preloads(){
-    const n=W.navigator?.connection;
-    return n?.saveData||/2g/.test(n?.effectiveType||"")?0:n?.type==="cellular"||n?.effectiveType==="3g"?1:2;
+    const n=W.navigator?.connection,choice=W.JMReading.value("preload");
+    if(n?.saveData||/2g/.test(n?.effectiveType||"")||choice===1)return 0;
+    if(choice>1)return choice-1;
+    return n?.type==="cellular"||n?.effectiveType==="3g"?1:2;
   }
   function pageKey(album,chapter){return owner+"/"+keyOf(id(album),id(chapter))}
   async function nextOrigin(m,signal){
@@ -886,7 +888,7 @@
     }
     async function move(direction){
       const change=direction>0?p+span>=count:p===0;
-      if(!change)return display(Math.max(0,p+direction*span));
+      if(!change)return display(Math.max(0,p+direction*span),0,direction);
       const row=direction>0?next:prior;
       if(!row){
         if(hidden&&(direction>0?afterHint:beforeHint))toggle();
@@ -908,14 +910,14 @@
       if(offline||!pendingReconnect||document.hidden||signal.aborted||W.navigator?.onLine===false)return;
       display(p,restore);
     }
-    async function display(index,offset=0){
+    async function display(index,offset=0,direction=0){
       if(signal.aborted||!Number.isSafeInteger(index)||index<0||index>=count)return;
       pendingReconnect=false;
       const revision=++seq;
       const valid=()=>!signal.aborted&&revision===seq;
       record();
       readable=false;
-      p=index;restore=offset;free();book.replaceChildren();book.scrollTop=0;
+      controls.reset();p=index;restore=offset;free();book.replaceChildren();book.scrollTop=0;
       const notice=root.querySelector(".jb-note");notice.hidden=true;
       slider.value=p+1;marker.textContent=(p+1)+(span===2&&p+1<count?"–"+(p+2):"")+" / "+count;
       boundaries();
@@ -950,7 +952,7 @@
       }));
       if(!valid())return;
       if(!results.every(Boolean)){reconnect();return}
-      book.scrollTop=book.scrollHeight*offset;readable=true;record();
+      book.scrollTop=book.scrollHeight*offset;readable=true;record();controls.turn(direction);controls.idle();
       if(tasks.get(t.key)?.state==="done"&&lastRead()!==t.key){
         try{localStorage.setItem(lastKey(),t.key)}catch{}
       }
@@ -961,13 +963,11 @@
         nextChapter()?.catch(()=>{});
     }
     const step=d=>move(d).catch(e=>{if(!signal.aborted)note(explain(e))});
-    book.onclick=e=>{
-      if(e.target.closest("button"))return;
-      const x=e.clientX/innerWidth;
-      if(x<.24)step(-1);else if(x>.76)step(1);else toggle();
-    };
-    const key=e=>{if(e.target===slider||e.target?.tagName==="SELECT")return;if(e.key==="ArrowLeft")step(-1);if(e.key==="ArrowRight")step(1)};
-    const vol=e=>step(e.detail?.direction==="up"?-1:1);
+    const controls=readerControls=W.JMReading.attach({root,book,bar,step,ready:()=>readable,toggle,
+      visible:()=>!hidden,hide:()=>{hidden=true;root.classList.add("jb-immersive")}});
+    root.classList.add("jr-active");
+    const key=e=>{if(controls.busy()||e.target===slider||e.target?.tagName==="SELECT")return;if(e.key==="ArrowLeft")step(-1);if(e.key==="ArrowRight")step(1)};
+    const vol=e=>!controls.busy()&&step(e.detail?.direction==="up"?-1:1);
     let timer;
     book.onscroll=()=>{clearTimeout(timer);timer=setTimeout(record,180)};
     W.addEventListener("resize",resize);W.addEventListener("keydown",key);W.addEventListener("volumeKeyPressed",vol);
@@ -975,7 +975,7 @@
     if(!offline)W.addEventListener("online",reconnect);
     document.addEventListener("visibilitychange",onVisibility);
     W.addEventListener("pagehide",record);
-    dispose=()=>{clearTimeout(timer);record();ctl.abort();free();pool.clear();exitFull();
+    dispose=()=>{clearTimeout(timer);record();controls.dispose();readerControls=null;ctl.abort();free();pool.clear();exitFull();
       W.removeEventListener("online",reconnect);
       document.removeEventListener("visibilitychange",onVisibility);
       W.removeEventListener("resize",resize);W.removeEventListener("keydown",key);W.removeEventListener("volumeKeyPressed",vol);W.removeEventListener("pagehide",record)};

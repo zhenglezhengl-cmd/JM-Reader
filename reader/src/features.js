@@ -263,10 +263,18 @@
         item("屏蔽 NTR",options.ntr,()=>toggle("ntr")),
         item("屏蔽 AI",options.ai,()=>toggle("ai")),
         h("p",null,"按标题、分类和已知标签筛选。未标注的作品仍可能出现。")),
-      !compact&&h("div",null,item("自动签到",enabled(id),()=>configure(id,!enabled(id)),!id)),
+      !compact&&h("div",{className:"jr-sign"},item("自动签到",enabled(id),()=>configure(id,!enabled(id)),!id)),
       !compact&&h("p",{role:"status"},!id?"登录后可开启自动签到":enabled(id)?messages.get(id)||"打开应用时自动签到":"仅在打开应用或回到前台时签到"),
-      h("button",{type:"button",className:"jb-entry",onClick:()=>window.JMBooks.library()}, "离线书架 · 下载管理"),
-      notice&&h("p",{role:"alert"},notice),h(Lists,{R,Link}),h(window.JMPlus.Tools,{R,compact}));
+      notice&&h("p",{role:"alert"},notice),
+      !compact&&h("section",{className:"jr-shelf"},
+        h("h2",null,"我的书架"),
+        h("button",{type:"button",className:"jb-entry",onClick:()=>window.JMBooks.library()},"离线书架 · 下载管理"),
+        !filters&&Link&&h(Link,{to:"/member?page=settings",className:"jr-link"},"内容筛选与阅读设置")),
+      !compact&&h("h2",null,"关注与屏蔽"),h(Lists,{R,Link}),
+      !compact&&filters&&h(window.JMReading.Preferences,{R}),
+      !compact&&filters&&h(window.JMReading.HomeOrder,{R}),
+      !compact&&h("h2",null,"版本与高级设置"),
+      h(window.JMPlus.Tools,{R,compact,grouped:!compact}));
   }
   window.JMPlus={AuthorActions,Lists,useAuto,useManual,Settings,Love,hidden,useGrid,useSections,remember,visible,visibleSelection,useChange};
 })();
