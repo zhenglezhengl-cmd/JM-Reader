@@ -9,6 +9,7 @@
     hide:["自动隐藏工具栏",["关闭","5 秒","10 秒"]],
     preload:["预加载",["自动","关闭","前方 1 页","前方 2 页"]],
     tone:["主题色",["海蓝","松绿","紫藤","自定义"]],
+    motion:["界面动效",["跟随系统","减少动效"]],
     glass:["玻璃效果",["标准","轻透","降低透明度"]],
     engine:["默认阅读器",["统一阅读","经典阅读"]],
     autoLine:["图片自动换线",["开启","关闭"]]
@@ -23,11 +24,11 @@
   function tone(){D?.documentElement?.setAttribute?.("data-jm-tone",String(value("tone")));W.JMStudio?.palette()}
   tone();
   function write(k,n){
-    try{localStorage.setItem("jm.reading."+k,String(n));if(k==="tone"||k==="glass")tone();return true}catch{return false}
+    try{localStorage.setItem("jm.reading."+k,String(n));if(k==="tone"||k==="glass"||k==="motion")tone();return true}catch{return false}
   }
   function fields(box,change,theme){
     for(const [key,[title,items]] of Object.entries(choices)){
-      if(!theme&&["tone","glass","engine"].includes(key))continue;
+      if(!theme&&["tone","glass","engine","motion"].includes(key))continue;
       const row=D.createElement("label"),select=D.createElement("select");
       select.setAttribute("aria-label",title);
       for(const [i,label] of items.entries()){
@@ -122,7 +123,7 @@
     let closed=false,sheet=null,zoom=1,gesture=null,hold,clickTimer,auto,lastTap,suppress=0;
     let curl=null;
     const canFold=d=>zoom===1&&ready()&&canTurn(d)&&value("turn")===2&&
-      !W.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      !W.JMInterface.reduced();
     function stopFold(){curl?.stop();curl=null}
     function fold(d){
       if(curl?.done||curl?.committed||curl?.dir!==d)stopFold();

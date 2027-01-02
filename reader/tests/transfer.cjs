@@ -41,3 +41,7 @@ put(list,{follow:[7]});assert.throws(()=>preview(saved));assert.throws(exportDat
 pass("本机损坏记录不被覆盖或静默丢弃");
 uid="guest";rows.clear();put("jm.pos.guest/1/2",{p:0,f:0});put(pos,{p:1,f:0});
 const guest=exportData();assert(!guest.includes(pos));uid="12";assert.throws(()=>preview(guest));pass("访客记录隔离");
+
+uid="12";rows.clear();const motion="jm.reading.motion";put(motion,1);
+const prefs=exportData();rows.clear();commit(preview(prefs));assert.equal(get(motion),1);
+put(motion,2);assert.throws(exportData);pass("减少动效设置可备份和恢复，非法选项不可导出");

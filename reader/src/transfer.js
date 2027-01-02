@@ -11,7 +11,7 @@
   const lists="jm.lists.v1",filters="jm.discovery.v1";
   const options=new Map(Object.entries({
     "jm.reading.turn":4,"jm.reading.dim":5,"jm.reading.night":3,"jm.reading.hide":3,
-    "jm.reading.preload":4,"jm.reading.tone":4,"jm.reading.glass":3,"jm.reading.autoLine":2,"jm.reading.engine":2,"jm.dual":2
+    "jm.reading.preload":4,"jm.reading.tone":4,"jm.reading.glass":3,"jm.reading.motion":2,"jm.reading.autoLine":2,"jm.reading.engine":2,"jm.dual":2
   }));
   function category(key,uid){
     if(options.has(key)||["jm.shortcuts","jm.reader.layout","jm.home.blocks","jm.home.hidden","jm.accent",filters].includes(key))return "设置";

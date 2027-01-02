@@ -1,0 +1,65 @@
+/* App surfaces use the same material tokens as the home and settings pages.
+   Keep expensive backdrop filtering off scrolling lists and all artwork. */
+:root{--ji-ease:cubic-bezier(.2,.72,.25,1);--ji-fast:155ms;--ji-sheet:220ms}
+#root .ji-page{background:var(--sky) var(--jm-paper)!important;background-size:100% max(95vh,100%)!important;color:var(--jm-ink)!important}
+#root .ji-clear{background:transparent!important;color:var(--jm-ink)!important}
+#root .ji-panel,#root .ji-strip,#root .ji-field,.jb:not(.jb-reader) .jb-filter,#root .jm-choices .jm-manager{
+  color:var(--jm-ink)!important;background:linear-gradient(125deg,var(--ice),var(--tint)),var(--veil)!important;
+  border-radius:19px!important;box-shadow:var(--float),inset 0 0 0 1px var(--edge)!important}
+#root .ji-panel{overflow-wrap:anywhere}
+#root .ji-strip{padding:7px 10px!important;border-radius:15px!important}
+#root .ji-field{min-height:46px;border-color:transparent!important;border-radius:18px!important}
+#root .ji-field input{color:var(--jm-ink)!important;background:transparent!important}
+#root .ji-field input::placeholder{color:var(--jm-sub);opacity:1}
+#root .ji-dock,#root .jm-batch>div,.jb:not(.jb-reader) .jb-bar,.jb .jb-pick,.jd-panel .jd-head{
+  color:var(--jm-ink)!important;background:var(--veil)!important;
+  -webkit-backdrop-filter:var(--frost);backdrop-filter:var(--frost);
+  box-shadow:0 1px 0 var(--jm-line),inset 0 1px 0 var(--shine),0 4px 22px #16294a09!important}
+#root .ji-dock :is(button,a){min-height:44px}
+#root .ji-dock .text-og,#root .ji-panel .text-og{color:var(--jm-accent)!important}
+#root .ji-panel .text-gy,#root .ji-page .text-gy:not(button){color:var(--jm-sub)}
+#root .jm-choices :is(details[open],.jm-content-prefs) summary{color:var(--jm-accent)}
+#root .jm-choices .jr-fields select,.jb .jr-sheet .jr-fields select{
+  border-radius:14px;border:1px solid var(--jm-line);min-height:42px;
+  padding-inline:10px;max-width:59%;color:var(--jm-ink);background:var(--ice);font-weight:550}
+#root .jm-choices .jr-fields select option,.jb .jr-sheet select option{background:var(--jm-panel);color:var(--jm-ink)}
+#root .jm-choices .jr-fields label,.jb .jr-sheet .jr-fields label{min-height:53px}
+#root .jm-choices .jm-manager{padding:12px;box-sizing:border-box}
+.jb:not(.jb-reader) .jb-filter{padding:9px;gap:7px;box-sizing:border-box}
+.jb:not(.jb-reader) .jb-filter :is(input,select){background:var(--jm-soft);border:0;min-width:0}
+.jb .jr-sheet,.jd-panel .jd-card,#root .js-watch article,#root .jr-recent .jrh-confirm{box-shadow:inset 0 1px 0 var(--shine),0 4px 16px #1227490d}
+.jb .jr-sheet{border-radius:28px 28px 0 0;background:linear-gradient(145deg,var(--ice),var(--tint)),var(--veil)}
+.jb .jr-sheet:before{content:"";display:block;width:36px;height:4px;border-radius:3px;background:var(--jm-line);margin:0 auto 6px}
+#root :is(.ji-field,.jm-search,.jr-recent input):focus-within{box-shadow:0 0 0 2px var(--jm-accent)!important}
+:is(#root,.jb,.jd-panel) :is(a,button,summary,select,input):focus-visible{outline:2px solid var(--jm-accent);outline-offset:2px}
+.jb.jb-reader .jb-bar button:focus-visible,.jb.jb-reader .jb-foot button:focus-visible{outline-color:white}
+html[data-jm-glass="2"] :is(#root .ji-panel,#root .ji-dock,#root .ji-field,#root .ji-strip,.jb .jr-sheet,.jb .jb-filter,.jd-panel .jd-head,.js-news){
+  background:var(--jm-panel)!important;-webkit-backdrop-filter:none;backdrop-filter:none}
+html[data-jm-glass="2"] .js-news{box-shadow:0 2px 12px #17284524}
+@media(prefers-contrast:more),(prefers-reduced-transparency:reduce){
+  html[data-jm-glass] :is(#root .ji-panel,#root .ji-dock,#root .ji-field,#root .ji-strip,.jb .jr-sheet,.jb .jb-filter,.jd-panel .jd-head,.js-news){
+    background:var(--jm-panel)!important;-webkit-backdrop-filter:none;backdrop-filter:none}
+}
+@keyframes ji-rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
+@keyframes ji-fade{from{opacity:0}to{opacity:1}}
+@keyframes ji-pop{from{scale:.9}to{scale:1}}
+@media(prefers-reduced-motion:no-preference){
+  html[data-jm-motion=full] :is(#root .jm-home-shortcuts a,#root .jm-choices button,#root .jm-tools a,#root .jm-choices .jr-link,
+    #root .jm-choices summary,#root .jm-scroller button,#root .fixed.bottom-0.z-30.bg-bbk a,.jb button,.jd-panel button){
+    transition:scale var(--ji-fast) var(--ji-ease),background-color var(--ji-fast) ease,color var(--ji-fast) ease,opacity var(--ji-fast) ease}
+  html[data-jm-motion=full] :is(#root .jm-home-shortcuts a,#root .jm-choices button,#root .jm-tools a,#root .jm-choices .jr-link,
+    #root .jm-scroller button,#root .fixed.bottom-0.z-30.bg-bbk a,.jb button,.jd-panel button):active:not(:disabled){
+    scale:.963;opacity:.82}
+  html[data-jm-motion=full] #root .jm-choices details>summary:after{transition:transform var(--ji-fast) var(--ji-ease)}
+  html[data-jm-motion=full] #root .jm-choices details[open]>:not(summary){animation:ji-fade var(--ji-fast) var(--ji-ease)}
+  html[data-jm-motion=full] #root .fixed.bottom-0.z-30.bg-bbk a.text-og>.relative svg{animation:ji-pop .2s var(--ji-ease)}
+  html[data-jm-motion=full] :is(.jb .jr-sheet,#root .jm-manager,#root .jm-batch>div){animation:ji-rise var(--ji-sheet) var(--ji-ease)}
+  html[data-jm-motion=full] :is(.jb .jr-scrim,.jd-panel,.js-news,.jb .jb-note:not([hidden])){animation:ji-fade var(--ji-fast) ease}
+}
+html[data-jm-motion=reduce] #root .jm-choices button i:after,
+html[data-jm-motion=reduce] #root .jm-choices summary:after,
+html[data-jm-motion=reduce] :is(#root .jm-choices button i,#root .animation-click-item,
+  #root .jm-home-shortcuts a,.jb button,.jd-panel button){transition:none!important;animation:none!important}
+html[data-jm-motion=reduce] :is(#root .jm-choices button,#root .jm-shelf button,#root .jm-controls button,#root .jm-pin,#root .animation-click-item):active{transform:none!important;scale:1!important}
+@media(max-width:359px){.jb:not(.jb-reader) .jb-filter{padding:6px;gap:4px}
+  #root .jm-choices .jr-fields select,.jb .jr-sheet .jr-fields select{font-size:13px;padding-inline:6px}}

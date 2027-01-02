@@ -52,6 +52,7 @@
       root.style.setProperty("--js-"+name,value);
     }
     root.setAttribute("data-jm-glass",String(W.JMReading.value("glass")));
+    W.JMInterface?.motion();
   }
   function Colors({R}){
     const h=R.createElement,[val,set]=R.useState(()=>choice(accent,swatch)),[alert,say]=R.useState("");

@@ -174,7 +174,7 @@
     try{
       const path=new URL(env.paths.API_APP_SETTING,urlFor(row.host));
       if(path.origin!==urlFor(row.host).slice(0,-1))throw Error("invalid route");
-      path.searchParams.set("lang",read("lang")||"TW");
+      path.searchParams.set("lang",read("lang")||"CN");
       await timed(2500,signal,async own=>{
         const res=await fetch(path.href,{method:"GET",cache:"no-store",credentials:"omit",redirect:"error",
           referrerPolicy:"no-referrer",headers:env.probeHeaders(),signal:own});
@@ -518,7 +518,7 @@
     if(!env||!ready||offline||!rowOf(active)||!/^\d{1,6}$/.test(key))throw Error("offline");
     const url=new URL(env.paths.API_APP_SETTING,urlFor(active));
     if(url.origin!==urlFor(active).slice(0,-1))throw Error("invalid route");
-    url.searchParams.set("lang",lang||"TW");url.searchParams.set("app_img_shunt",key);url.searchParams.set("t",Math.floor(Date.now()/1000));
+    url.searchParams.set("lang",lang||"CN");url.searchParams.set("app_img_shunt",key);url.searchParams.set("t",Math.floor(Date.now()/1000));
     const res=await fetch(url.href,{method:"GET",credentials:"omit",redirect:"error",cache:"no-store",
       referrerPolicy:"no-referrer",headers:env.probeHeaders(),signal});
     if(!res.ok){drop(res);throw Error("HTTP "+res.status)}
