@@ -89,6 +89,7 @@ let count=0;for(const s of fs.readdirSync(dir,{recursive:true})){if(s.endsWith('
                     subprocess.run(["node",str(TESTS/"transfer.cjs"),str(folder)],check=True)
                     subprocess.run(["node",str(TESTS/"watch.cjs"),str(folder)],check=True)
                     subprocess.run(["node",str(TESTS/"continuous.cjs"),str(folder)],check=True)
+                    subprocess.run(["node",str(TESTS/"interface.cjs"),str(folder)],check=True)
                     subprocess.run(['node',str(TESTS/'gesture.cjs'),str(folder)],check=True)
                     subprocess.run(['node',str(TESTS/'diagnostics.cjs'),str(folder)],check=True)
                     subprocess.run(['node',str(TESTS/'worker.cjs'),str(folder)],check=True)

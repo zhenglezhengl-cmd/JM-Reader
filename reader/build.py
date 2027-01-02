@@ -5,6 +5,7 @@ from pathlib import Path
 from zipfile import ZipFile,ZipInfo,ZIP_STORED,ZIP_DEFLATED
 import hashlib,struct,json,argparse,sys
 from discovery import web
+from presentation import apply_ui
 import privacy
 BASE_HASH='5327c8a2b6fa2c2ac0d9af9c194a4a3cec7e85f73fc0ec6388b83c6fc35ce789'
 ORIGINAL='app.local.jmreader.shelf'
@@ -94,7 +95,7 @@ def payload(apk,app=STABLE):
                 from patch import service_worker
                 raw=service_worker(raw)
             else:raw=web(path,raw)
-            out[path]=(raw,entry.compress_type)
+            out[path]=(apply_ui(path,raw),entry.compress_type)
     out['classes2.dex']=(privacy.classes(),ZIP_STORED)
     return out
 def pack(output,files):

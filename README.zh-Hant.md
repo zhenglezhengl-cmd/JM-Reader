@@ -6,13 +6,13 @@
 
 <p align="center">追蹤喜歡的作者，隱藏不想看的作品。<br>以 JMComic3 為基礎的非官方 Android 漫畫閱讀器，原名 JM 閱藏。僅限成年人使用。</p>
 
-JMComic 8 沿用版本 1 至 7 的套件名稱與簽章，請直接覆蓋安裝，保留本機資料。
+JMComic 9 沿用版本 1 至 8 的套件名稱與簽章，請直接覆蓋安裝，保留本機資料。
 
 <p align="center">
-  <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v8/JMComic-8.apk"><img src="./docs/images/download-1.svg" width="288" alt="下載 Android APK · 8"></a>
+  <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v9/JMComic-9.apk"><img src="./docs/images/download-1.svg" width="288" alt="下載 Android APK · 9"></a>
 </p>
 
-<p align="center"><a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v8/JMComic-8.apk"><b>APK · 5.44 MiB</b></a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v8/JMComic-8.zip">備用 ZIP</a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v8">8 正式版</a>　·　<a href="./v8/SHA256SUMS.txt">校驗碼</a></p>
+<p align="center"><a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v9/JMComic-9.apk"><b>APK · 5.44 MiB</b></a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v9/JMComic-9.zip">備用 ZIP</a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v9">9 正式版</a>　·　<a href="./v9/SHA256SUMS.txt">校驗碼</a></p>
 
 <p align="center">
   <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/latest"><img src="https://img.shields.io/github/v/release/zhenglezhengl-cmd/JM-Reader?style=flat&amp;label=Release&amp;labelColor=363636&amp;color=131313" alt="Release"></a>
@@ -20,7 +20,13 @@ JMComic 8 沿用版本 1 至 7 的套件名稱與簽章，請直接覆蓋安裝�
   <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/stargazers"><img src="https://img.shields.io/github/stars/zhenglezhengl-cmd/JM-Reader?style=flat&amp;label=Stars&amp;labelColor=363636&amp;color=131313" alt="Stars"></a>
 </p>
 
-## 版本 8 · 連續捲動與最近閱讀
+## 版本 9 · 介面語言與外觀
+
+首次開啟版本 9 時，介面預設使用簡體中文。舊版無法區分自動儲存與手動選擇的語言，若偏好繁體，請在設定中切回一次，之後會記住選擇。書名、作者、留言與搜尋詞保留原文。部分自訂工具和離線提示仍使用簡體中文。
+
+搜尋欄、詳細資料、工具列與閱讀設定採用一致的玻璃外觀，漫畫圖片維持原樣。「设置 → 阅读与外观 → 界面动效」可跟隨系統或減少動畫。離線提示支援深淺色，恢復連線後可重新載入。
+
+## 連續捲動與最近閱讀
 
 在閱讀設定的翻頁方式選擇「連續滾動」，線上及離線均可上下連讀。滑到底後可再次上滑或點選下一話。優先載入畫面內的圖片，重用已解碼的圖片，跳頁時釋放舊畫布。
 
@@ -84,10 +90,10 @@ JMComic 8 沿用版本 1 至 7 的套件名稱與簽章，請直接覆蓋安裝�
 
 下載 APK 或解壓縮備用 ZIP，核對 SHA-256 後安裝。從版本 1 起使用新套件名稱和簽章，可與舊版及預覽版共存。請勿解除安裝舊版或清除資料。下載、閱讀進度與設定仍保留在舊版。
 
-連線不穩時，請從個人中心依序測試「直連優選」和「圖片優選」。如要測試直連，請先關閉加速器。應用程式只測試現有線路，沒有新增中國大陸伺服器。版本 8 通過 353 項離線檢查與 Chromium 模擬測試，尚未在 Android 實機或中國大陸電信網路上驗證。
+連線不穩時，請從個人中心依序測試「直連優選」和「圖片優選」。如要測試直連，請先關閉加速器。應用程式只測試現有線路，沒有新增中國大陸伺服器。版本 9 通過 362 項離線檢查與 Chromium 模擬測試，尚未在 Android 實機或中國大陸電信網路上驗證。
 
 歡迎點 **Star** 或到 [Issues](https://github.com/zhenglezhengl-cmd/JM-Reader/issues) 回報問題。請提供版本、網路類型及重現步驟，並遮住帳號與閱讀紀錄。Assets 統計各版本所有附件的下載次數。
 
-[最新正式版](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/latest) · [維護補丁與測試紀錄](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v8/JMComic-8-patch.zip) · [歷史版本及來源](./README.md)
+[最新正式版](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/latest) · [維護補丁與測試紀錄](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v9/JMComic-9-patch.zip) · [歷史版本及來源](./README.md)
 
 本版由 [zhenglezhengl-cmd](https://github.com/zhenglezhengl-cmd) 發布，以 Tom6814 及貢獻者維護的 [JMComic3-APK-NO-Ads](https://github.com/Tom6814/JMComic3-APK-NO-Ads/releases/tag/v2.1.15) 為基礎。[上游 MIT 授權](./UPSTREAM-LICENSE.txt) © 2026 Silver whale。

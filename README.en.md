@@ -6,13 +6,13 @@
 
 <p align="center">Follow favorite authors and hide titles without losing your bookmarks.<br>An unofficial Android manga reader based on JMComic3. For adults only.</p>
 
-Install JMComic 8 over versions 1 through 7 to keep your data. All eight versions use the same package ID and signing certificate.
+Install JMComic 9 over versions 1 through 8 to keep your data. All nine versions use the same package ID and signing certificate.
 
 <p align="center">
-  <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v8/JMComic-8.apk"><img src="./docs/images/download-2.svg" width="288" alt="Download Android APK · 8"></a>
+  <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v9/JMComic-9.apk"><img src="./docs/images/download-2.svg" width="288" alt="Download Android APK · 9"></a>
 </p>
 
-<p align="center"><a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v8/JMComic-8.apk"><b>APK · 5.44 MiB</b></a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v8/JMComic-8.zip">ZIP</a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v8">8 release</a>　·　<a href="./v8/SHA256SUMS.txt">SHA-256</a></p>
+<p align="center"><a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v9/JMComic-9.apk"><b>APK · 5.44 MiB</b></a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v9/JMComic-9.zip">ZIP</a>　·　<a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/tag/v9">9 release</a>　·　<a href="./v9/SHA256SUMS.txt">SHA-256</a></p>
 
 <p align="center">
   <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/releases/latest"><img src="https://img.shields.io/github/v/release/zhenglezhengl-cmd/JM-Reader?style=flat&amp;label=Release&amp;labelColor=363636&amp;color=131313" alt="Release"></a>
@@ -20,7 +20,13 @@ Install JMComic 8 over versions 1 through 7 to keep your data. All eight version
   <a href="https://github.com/zhenglezhengl-cmd/JM-Reader/stargazers"><img src="https://img.shields.io/github/stars/zhenglezhengl-cmd/JM-Reader?style=flat&amp;label=Stars&amp;labelColor=363636&amp;color=131313" alt="Stars"></a>
 </p>
 
-## Version 8 · Continuous scrolling and reading history
+## Version 9 · Language and appearance
+
+The interface starts in Simplified Chinese on the first launch after installation or upgrade. Previous builds stored the same value for the default and a manual selection. If you prefer Traditional Chinese, switch back once in settings. Titles, authors, comments and search terms keep their original text. Some custom tools and offline messages remain in Simplified Chinese.
+
+Search, details, toolbars and reader settings share a glass appearance. Artwork stays unchanged. Under **设置 → 阅读与外观 → 界面动效**, follow the system motion preference or reduce motion. The offline page supports light and dark themes and a retry button.
+
+## Continuous scrolling and reading history
 
 Select 连续滚动 in the page-turn settings for vertical scrolling online or offline. At the bottom, swipe up again or tap the next chapter button. The reader reuses decoded images for visible pages and releases obsolete requests and canvases on a jump.
 
@@ -85,10 +91,10 @@ Tap **＋ 关注** on a book page to follow its author. Tap their name in **关�
 
 Download the APK or extract the backup ZIP and verify the checksum. The package ID and signing certificate changed in 1. It can coexist with older releases and the preview. Keep the previous app and its data to retain local downloads, progress and settings.
 
-For slow connections, open your profile and try **直连优选** for API routes, then **图片优选** for images. Turn off any network accelerator first to test direct access. The app compares existing routes. It adds no mainland China servers. Release 8 passed 353 offline checks and Chromium tests. Physical Android devices and mainland Chinese carrier networks remain untested.
+For slow connections, open your profile and try **直连优选** for API routes, then **图片优选** for images. Turn off any network accelerator first to test direct access. The app compares existing routes. It adds no mainland China servers. Release 9 passed 362 offline checks and Chromium tests. Physical Android devices and mainland Chinese carrier networks remain untested.
 
 If JMComic helps you manage your library, consider starring the project. [Report an issue](https://github.com/zhenglezhengl-cmd/JM-Reader/issues) with the app version, Android version, network type and steps to reproduce. Remove account details and reading history first. The Assets badge counts downloads of all release files, including archives and patches.
 
-[Latest release](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/latest) · [Patch and tests](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v8/JMComic-8-patch.zip) · [Release history and credits](./README.md)
+[Latest release](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/latest) · [Patch and tests](https://github.com/zhenglezhengl-cmd/JM-Reader/releases/download/v9/JMComic-9-patch.zip) · [Release history and credits](./README.md)
 
 Published by [zhenglezhengl-cmd](https://github.com/zhenglezhengl-cmd). Based on [JMComic3-APK-NO-Ads](https://github.com/Tom6814/JMComic3-APK-NO-Ads/releases/tag/v2.1.15), maintained by Tom6814 and contributors. [Upstream MIT license](./UPSTREAM-LICENSE.txt) © 2026 Silver whale.

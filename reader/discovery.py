@@ -78,7 +78,7 @@ def home(s):
       !jmLove&&jmMainFailed''')
     s=one(s,'}),(0,C.jsxs)(n.u,{completeDelay:1e3,refreshing:pe','}),!jmLove&&(0,C.jsxs)(n.u,{completeDelay:1e3,refreshing:pe')
     s=one(s,'(0,C.jsx)(ie,{setting:D,randomItem:fe})','null')
-    s=one(s,'to:e.link,className:"animation-click-item flex flex-col items-center relative "', 'to:e.link,onClick:ev=>{if(e.link==="/"&&location.pathname==="/"&&!location.search){ev.preventDefault();window.scrollTo({top:0,behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"})}},className:"animation-click-item flex flex-col items-center relative "')
+    s=one(s,'to:e.link,className:"animation-click-item flex flex-col items-center relative "', 'to:e.link,onClick:ev=>{if(e.link==="/"&&location.pathname==="/"&&!location.search){ev.preventDefault();window.scrollTo({top:0,behavior:window.JMInterface.reduced()?"auto":"smooth"})}},className:"animation-click-item flex flex-col items-center relative "')
     s=one(s,'K.hostReady&&le!==2&&','K.hostReady&&!jmLove&&le!==2&&')
     return s
 

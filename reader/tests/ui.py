@@ -17,12 +17,20 @@ def check_ui(old,z,label):
     assert len(headers)==5 and all('JMComic 首页'.encode() in h and b'jm-wordmark' in h for h in headers)
     print('PASS 五个导航模块的文字标志与无障碍标签')
     theme=read('jm-theme.css')
+    assert 'lang="zh-CN"' in read('index.html')
+    offline=read('offline.html')
+    assert all(k in offline for k in ('lang="zh-CN"','重新加载','location.reload()','prefers-color-scheme:dark','prefers-reduced-transparency'))
+    assert '重新加载' in read('service-worker.js')
+    print('PASS 离线入口和缓存不可用时的回退均可重试，默认简体中文')
+    assert all(k in theme for k in ('.ji-dock','.ji-panel','.ji-field','[data-jm-motion=full]','[data-jm-motion=reduce]','prefers-reduced-motion:no-preference','prefers-contrast:more'))
+    print('PASS 玻璃工具栏、搜索框、减少动效及高对比度规则存在')
     assert theme.count('{')==theme.count('}') and 'grayscale(' not in theme
     assert all(rule in theme for rule in ("backdrop-filter:","-webkit-backdrop-filter:","prefers-reduced-transparency","jm-content-prefs"))
     assert all(z.read(n)==old.read(n) for n in z.namelist() if n.endswith(('.png','.webp','.jpg','.jpeg','.gif','.avif')))
     print('PASS 玻璃主题未更改图片资源或对内容做灰度处理')
     for name,root in [('浅色',':root{'),('深色',':root.dark,.dark{')]:
-        rules=theme.rsplit(root,1)[1].split('}',1)[0]
+        # A later :root block may declare only timing tokens.
+        rules=';'.join(part.split('}',1)[0] for part in theme.split(root)[1:])
         colors=dict(re.findall(r'--jm-(\w+):#([a-f0-9]+)',rules))
         ratios=[]
         for text in ['ink','sub']:
