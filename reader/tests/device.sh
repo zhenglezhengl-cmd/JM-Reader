@@ -30,8 +30,24 @@ run_adb shell svc wifi disable
 run_adb shell svc data disable
 app=app.local.jmreader.glass
 main="$app/com.a7m3p9xv.t6qk2z8.app.MainActivity"
-start(){ run_adb shell am start -W -n "$main" | grep -E 'Status: ok|Activity:|Warning:'; }
-resumed(){ run_adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | head -1; }
+# MainActivity can immediately redirect to Challenge. Waiting for MainActivity
+# to draw (-W) can time out even though a different activity has taken focus.
+# Wait for the actual resumed component of this package after every launch.
+start(){ run_adb shell am start -n "$main"; }
+resumed(){ run_adb shell dumpsys activity activities | awk '/mResumedActivity|topResumedActivity/ && !found {print; found=1}'; }
+expect_away(){
+ local current
+ for n in {1..25}; do
+   current=$(resumed)
+   if [[ "$current" == *"/"* && "$current" != *"$app/"* ]]; then
+     echo 'PASS Android JMComic left the foreground'
+     return
+   fi
+   sleep 1
+ done
+ echo "App did not leave foreground: $current"
+ exit 1
+}
 expect(){
  for n in {1..25}; do if resumed | grep -Fq "$1";then echo "PASS Android $1";return;fi;sleep 1;done
  resumed || true
@@ -45,12 +61,12 @@ echo "Checking the signed 8 to 9 upgrade"
 run_adb install v8/JMComic-8.apk
 start
 sleep 3
-expect MainActivity
+expect "$main"
 run_adb install -r v9/JMComic-9.apk
 run_adb shell dumpsys package "$app" | grep 'versionCode=9 '
 start
 sleep 5
-expect MainActivity
+expect "$main"
 run_adb logcat -b crash -d > "$tmp/crashes"
 if grep -F "$app" "$tmp/crashes"; then exit 1; fi
 echo 'PASS Android signed upgrade 8 -> 9'
@@ -93,14 +109,19 @@ expect 'Confirm'
 sleep 1
 run_adb shell input text 693146
 run_adb shell input keyevent 66
-expect MainActivity
+expect "$main"
 sleep 2
+echo "Checking lock on resume"
 run_adb shell input keyevent 3
-sleep 2
+expect_away
 start
-expect 'app.jm.ui.Challenge'
+expect "$app/app.jm.ui.Challenge"
+echo "Checking lock on cold start"
 run_adb shell am force-stop "$app"
+expect_away
 start
-expect 'app.jm.ui.Challenge'
+expect "$app/app.jm.ui.Challenge"
 run_adb shell dumpsys window windows | grep -F "$app" | head -4 || true
+run_adb logcat -b crash -d > "$tmp/lock-crashes"
+if grep -F "$app" "$tmp/lock-crashes"; then exit 1; fi
 echo 'PASS Android system confirmation, background lock and cold start'
